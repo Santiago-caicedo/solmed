@@ -6546,6 +6546,14 @@ def _periodo_centro(request):
             return None
 
     desde, hasta = _fecha('desde'), _fecha('hasta')
+    if desde and hasta:
+        # Un año mal escrito («0026-10-01», producción, 27-nov-2026) pedía
+        # 2.000 años: el mapa día por día y el PDF salían gigantescos, la
+        # página no respondía (504) y el servidor se quedaba sin memoria.
+        # El rango se recorta a donde puede haber datos.
+        from .gerencia import PISO_PERIODO
+        desde = max(desde, PISO_PERIODO)
+        hasta = min(hasta, datetime.date(hoy.year + 1, 12, 31))
     if desde and hasta and desde <= hasta:
         return desde.year, None, desde, hasta, True
 

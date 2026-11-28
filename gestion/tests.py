@@ -7449,6 +7449,22 @@ class CentroControlHorasTrabajadasTests(BaseCRM):
             hora=datetime.time(10, 0), hora_fin=datetime.time(12, 0))
         self.assertContains(self.horas(), '10:00–12:00')
 
+    def test_un_anio_mal_escrito_no_pide_dos_mil_anios(self):
+        """27-nov-2026, producción: «desde=0026-10-01» colgaba el PDF y se comía la memoria."""
+        from django.test import RequestFactory
+        from .gerencia import PISO_PERIODO
+        from .views import _periodo_centro
+        hoy = timezone.localdate()
+        pedido = RequestFactory().get('/', {'desde': '0026-10-01', 'hasta': '9026-11-27'})
+        _, _, inicio, fin, a_medida = _periodo_centro(pedido)
+        self.assertTrue(a_medida)
+        self.assertEqual(inicio, PISO_PERIODO)
+        self.assertEqual(fin, datetime.date(hoy.year + 1, 12, 31))
+        # Un rango normal no se toca.
+        pedido = RequestFactory().get('/', {'desde': '2026-10-01', 'hasta': '2026-10-31'})
+        self.assertEqual(_periodo_centro(pedido)[2:4],
+                         (datetime.date(2026, 10, 1), datetime.date(2026, 10, 31)))
+
     def test_el_pdf_y_el_excel_llevan_las_horas(self):
         from openpyxl import load_workbook
         self.acta(datetime.time(7, 0), datetime.time(15, 30))
