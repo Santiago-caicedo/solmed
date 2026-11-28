@@ -99,5 +99,58 @@
         {% endif %}
     </div>
     {% include 'gestion/partials/_paginacion.html' with etiqueta="gastos" %}
+
+    {# ---------- Eliminar en bloque lo que la lista muestra (nov-2026) ---------- #}
+    {% if acceso.gastos.eliminar and pie.n and not solo_incompletos %}
+    <div class="d-flex justify-content-end mt-3">
+        <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#gx-eliminar-lote">
+            <i class="bi bi-trash me-1" aria-hidden="true"></i>Eliminar estos {{ pie.n }} gasto{{ pie.n|pluralize }}
+        </button>
+    </div>
+    <div class="modal fade" id="gx-eliminar-lote" tabindex="-1" aria-labelledby="gx-eliminar-titulo" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form method="post" action="{% url 'gestion:eliminar_gastos_lote' %}" class="modal-content">
+                {% csrf_token %}
+                <input type="hidden" name="desde" value="{{ desde|date:'Y-m-d' }}">
+                <input type="hidden" name="hasta" value="{{ hasta|date:'Y-m-d' }}">
+                <input type="hidden" name="centro" value="{{ centro }}">
+                <input type="hidden" name="q" value="{{ q }}">
+                <input type="hidden" name="n" value="{{ pie.n }}">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="gx-eliminar-titulo">Eliminar {{ pie.n }} gasto{{ pie.n|pluralize }}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-2">
+                        Se eliminarán <strong>los {{ pie.n }} gasto{{ pie.n|pluralize }}</strong> con fecha de emisión
+                        del <strong>{{ desde|date:"d/m/Y" }}</strong> al <strong>{{ hasta|date:"d/m/Y" }}</strong>{% if filtrado %},
+                        solo los que cumplen los filtros puestos{% endif %}. Suman <strong>${{ pie.total|floatformat:0|intcomma }}</strong>.
+                    </p>
+                    <p class="text-danger small mb-3">No se puede deshacer: para recuperarlos habría que volver a cargarlos.</p>
+                    <label class="form-label" for="gx-eliminar-confirma">Escribe <strong>{{ pie.n }}</strong> para confirmar</label>
+                    <input type="text" inputmode="numeric" autocomplete="off" class="form-control" id="gx-eliminar-confirma" data-esperado="{{ pie.n }}">
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-danger" id="gx-eliminar-boton" disabled>Eliminar {{ pie.n }} gasto{{ pie.n|pluralize }}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <script>
+    (function () {
+        var campo = document.getElementById('gx-eliminar-confirma');
+        var boton = document.getElementById('gx-eliminar-boton');
+        campo.addEventListener('input', function () {
+            boton.disabled = campo.value.trim() !== campo.getAttribute('data-esperado');
+        });
+        campo.form.addEventListener('submit', function (evento) {
+            if (boton.disabled || campo.form.dataset.enviando) { evento.preventDefault(); return; }
+            campo.form.dataset.enviando = '1';
+            boton.textContent = 'Eliminando…';
+        });
+    })();
+    </script>
+    {% endif %}
 </div>
 {% endblock %}

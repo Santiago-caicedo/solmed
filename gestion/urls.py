@@ -108,6 +108,7 @@ urlpatterns = [
     path('gastos/nuevo/', gastos.GastosLoteView.as_view(), name='crear_gasto'),   # en lote (nov-2026)
     path('gastos/<int:pk>/editar/', gastos.GastoFormView.as_view(), name='editar_gasto'),
     path('gastos/<int:pk>/eliminar/', gastos.EliminarGastoView.as_view(), name='eliminar_gasto'),
+    path('gastos/eliminar-lote/', gastos.EliminarGastosLoteView.as_view(), name='eliminar_gastos_lote'),
     path('gastos/categorias/', gastos.CategoriasGastoView.as_view(), name='categorias_gasto'),
     path('gastos/utilidad/', gastos.UtilidadView.as_view(), name='utilidad'),
     path('gerencia/', gerencia.GerenciaView.as_view(), name='gerencia'),

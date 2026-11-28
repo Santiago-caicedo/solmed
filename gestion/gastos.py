@@ -80,10 +80,11 @@ def _opciones_centro(gasto=None):
 #  Cálculos
 # ============================================================
 
-def _filtrar(qs, request):
+def _filtrar(qs, request, datos=None):
     """Los filtros de la lista: centro de costo y búsqueda (proveedor, NIT, documento)."""
-    centro = (request.GET.get('centro') or '').strip()
-    q = (request.GET.get('q') or '').strip()
+    datos = request.GET if datos is None else datos
+    centro = (datos.get('centro') or '').strip()
+    q = (datos.get('q') or '').strip()
     if centro == 'vehiculos':
         qs = qs.filter(vehiculo__isnull=False)
     elif centro == 'categorias':
@@ -755,6 +756,58 @@ class EliminarGastoView(AdministradorRequiredMixin, View):
         gasto.delete()
         messages.success(request, f"Gasto {documento} eliminado.")
         return redirect('gestion:gastos')
+
+
+class EliminarGastosLoteView(AdministradorRequiredMixin, View):
+    """
+    Eliminar en bloque (nov-2026, Santiago): se borran los gastos que la lista
+    está mostrando — las fechas de emisión de «desde» a «hasta» y, si los hay,
+    el centro de costos y la búsqueda. Sirve para deshacer un mes mal cargado.
+
+    El formulario manda cuántos esperaba borrar (`n`): si para cuando llega
+    la lista ya es otra (alguien cargó o borró), no se elimina NADA.
+    """
+    acceso = 'gastos.eliminar'
+
+    def post(self, request):
+        from urllib.parse import urlencode
+        from django.db import transaction
+
+        def fecha(nombre):
+            try:
+                return datetime.date.fromisoformat(request.POST.get(nombre, ''))
+            except ValueError:
+                return None
+
+        desde, hasta = fecha('desde'), fecha('hasta')
+        if not (desde and hasta and desde <= hasta):
+            messages.error(request, "No se eliminó nada: las fechas no son válidas.")
+            return redirect('gestion:gastos')
+        qs, centro, q = _filtrar(Gasto.objects.filter(fecha_emision__range=(desde, hasta)), request, request.POST)
+        volver = reverse('gestion:gastos') + '?' + urlencode({
+            'periodo': 'personalizado', 'desde': desde.isoformat(), 'hasta': hasta.isoformat(),
+            **({'centro': centro} if centro else {}), **({'q': q} if q else {})})
+        with transaction.atomic():
+            gastos = list(qs.select_for_update(of=('self',)))
+            if not gastos:
+                messages.info(request, "No había gastos para eliminar en esas fechas.")
+                return redirect(volver)
+            if str(len(gastos)) != (request.POST.get('n') or '').strip():
+                messages.error(request, f"No se eliminó nada: la lista cambió y ahora son {len(gastos)} gastos. "
+                                        "Revísala y vuelve a intentarlo.")
+                return redirect(volver)
+            total = _suma(qs)
+            archivos = [g.archivo for g in gastos if g.archivo]
+            Gasto.objects.filter(pk__in=[g.pk for g in gastos]).delete()
+        for archivo in archivos:        # fuera de la transacción: si falla el almacenamiento, lo borrado sigue borrado
+            try:
+                archivo.delete(save=False)
+            except Exception:
+                pass
+        n = len(gastos)
+        messages.success(request, f"Se eliminaron {n} gasto{'s' if n != 1 else ''} del {desde:%d/%m/%Y} al "
+                                  f"{hasta:%d/%m/%Y}, por ${_texto_pesos(total)}.")
+        return redirect(volver)
 
 
 class CategoriasGastoView(AdministradorRequiredMixin, View):
