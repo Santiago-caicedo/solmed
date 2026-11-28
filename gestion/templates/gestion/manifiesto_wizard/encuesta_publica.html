@@ -164,13 +164,27 @@
             signaturePad.clear();
         });
 
-        document.getElementById('encuesta-form').addEventListener('submit', function (event) {
+        var formEncuesta = document.getElementById('encuesta-form');
+        var botonEnviar = formEncuesta.querySelector('button[type=submit]');
+        var rotuloEnviar = botonEnviar.innerHTML;
+        formEncuesta.addEventListener('submit', function (event) {
+            // Un solo envío (nov-2026): volver a tocar el botón cancelaba el anterior (error 500).
+            if (formEncuesta.dataset.enviando) { event.preventDefault(); return; }
             if (signaturePad.isEmpty()) {
                 alert("Por favor, dibuja tu firma antes de enviar.");
                 event.preventDefault();
             } else {
                 document.getElementById('signature-data').value = signaturePad.toDataURL('image/png');
+                formEncuesta.dataset.enviando = '1';
+                botonEnviar.disabled = true;
+                botonEnviar.innerHTML = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Enviando…';
             }
+        });
+        window.addEventListener('pageshow', function (event) {
+            if (!event.persisted) return;
+            delete formEncuesta.dataset.enviando;
+            botonEnviar.disabled = false;
+            botonEnviar.innerHTML = rotuloEnviar;
         });
 
         // ---------- Pintado de la opción elegida (respaldo de :has) ----------

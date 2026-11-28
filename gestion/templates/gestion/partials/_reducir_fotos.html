@@ -1,0 +1,65 @@
+{% comment %}
+Reduce en el celular las fotos de una entrada de archivos antes de enviarlas
+(nov-2026). Una foto de cámara pesa varios MB: con datos móviles el envío
+tardaba tanto que se cortaba a medias (error 500 en el preoperacional y en
+los soportes del conductor). Aquí queda en unos cientos de KB.
+
+  reducirFotos(entradas) -> Promise   (nunca falla: ante cualquier problema
+                                       la foto se envía tal como estaba)
+
+Va en la plantilla y no en un .js estático para que llegue con el despliegue
+normal, sin depender de publicar los estáticos.
+{% endcomment %}
+<script>
+window.reducirFotos = (function () {
+    var LADO = 1600, CALIDAD = 0.8, DESDE = 400 * 1024;
+
+    function reducir(archivo) {
+        return new Promise(function (listo) {
+            if (!/^image\/(jpeg|png|webp)$/.test(archivo.type) || archivo.size < DESDE) {
+                return listo(archivo);
+            }
+            var direccion = URL.createObjectURL(archivo), img = new Image();
+            function talCual() { URL.revokeObjectURL(direccion); listo(archivo); }
+            img.onerror = talCual;
+            img.onload = function () {
+                try {
+                    var escala = Math.min(1, LADO / Math.max(img.naturalWidth, img.naturalHeight));
+                    var lienzo = document.createElement('canvas');
+                    lienzo.width = Math.round(img.naturalWidth * escala);
+                    lienzo.height = Math.round(img.naturalHeight * escala);
+                    var ctx = lienzo.getContext('2d');
+                    ctx.fillStyle = '#fff';                 // un PNG transparente no queda negro
+                    ctx.fillRect(0, 0, lienzo.width, lienzo.height);
+                    ctx.drawImage(img, 0, 0, lienzo.width, lienzo.height);
+                    lienzo.toBlob(function (blob) {
+                        URL.revokeObjectURL(direccion);
+                        if (!blob || blob.size >= archivo.size) return listo(archivo);
+                        listo(new File([blob], archivo.name.replace(/\.[^.]*$/, '') + '.jpg',
+                                       {type: 'image/jpeg', lastModified: archivo.lastModified}));
+                    }, 'image/jpeg', CALIDAD);
+                } catch (e) { talCual(); }
+            };
+            img.src = direccion;
+        });
+    }
+
+    function una(entrada) {
+        if (!entrada.files || !entrada.files.length || entrada.disabled) return Promise.resolve();
+        return Promise.all(Array.prototype.map.call(entrada.files, reducir)).then(function (fotos) {
+            try {
+                var caja = new DataTransfer();
+                fotos.forEach(function (f) { caja.items.add(f); });
+                entrada.files = caja.files;
+            } catch (e) { /* navegador viejo: se envían las originales */ }
+        });
+    }
+
+    return function (entradas) {
+        // Tope de espera: reducir nunca debe impedir el envío.
+        var espera = new Promise(function (listo) { setTimeout(listo, 20000); });
+        var trabajo = Promise.all(Array.prototype.map.call(entradas, una)).catch(function () {});
+        return Promise.race([trabajo, espera]);
+    };
+})();
+</script>

@@ -158,6 +158,7 @@ arriba la abre cuando el conductor la necesite.
 
 </div>
 
+{% include "gestion/partials/_reducir_fotos.html" %}
 <script>
 // Cada formulario de soporte tiene dos entradas: [0] cámara y [1] galería.
 // El botón abre la suya y, al elegir el archivo, se envía solo.
@@ -179,7 +180,8 @@ arriba la abre cuando el conductor la necesite.
                 form.querySelectorAll('[data-abrir]').forEach(function (b) { b.disabled = true; });
                 form.querySelector('[data-abrir="0"]').innerHTML =
                     '<span class="spinner-border spinner-border-sm me-1"></span>Enviando…';
-                form.submit();
+                // Las fotos viajan reducidas (nov-2026): enteras, con mala señal, el envío se cortaba.
+                window.reducirFotos([entrada]).then(function () { form.submit(); });
             });
         });
     });

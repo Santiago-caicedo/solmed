@@ -112,6 +112,7 @@ fijo abajo. El vehículo y el conductor los pone el sistema.
     </form>
 </div>
 
+{% include "gestion/partials/_reducir_fotos.html" %}
 <script>
 // Pinta la opción elegida (respaldo sin :has()), cuenta lo respondido por
 // sección y cuenta las fotos elegidas.
@@ -159,6 +160,26 @@ fijo abajo. El vehículo y el conductor los pone el sistema.
             entradas.forEach(function (e) { n += e.files.length; });
             resumen.textContent = n ? (n + (n === 1 ? ' foto elegida' : ' fotos elegidas') + ' · se suben al guardar') : '';
         });
+    });
+
+    // Un solo envío (nov-2026): el botón se bloquea y las fotos viajan
+    // reducidas. Antes, con mala señal, el conductor volvía a tocar el botón
+    // y cada toque cancelaba el envío anterior (error 500).
+    var boton = form.querySelector('button[type=submit]'), rotulo = boton.innerHTML;
+    form.addEventListener('submit', function (evento) {
+        evento.preventDefault();
+        if (form.dataset.enviando) return;
+        form.dataset.enviando = '1';
+        boton.disabled = true;
+        boton.innerHTML = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Enviando…';
+        window.reducirFotos(entradas).then(function () { form.submit(); });
+    });
+    // Al volver con «atrás» la página sale de la memoria del navegador: se desbloquea.
+    window.addEventListener('pageshow', function (evento) {
+        if (!evento.persisted) return;
+        delete form.dataset.enviando;
+        boton.disabled = false;
+        boton.innerHTML = rotulo;
     });
 })();
 </script>
