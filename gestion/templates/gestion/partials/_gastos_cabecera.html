@@ -93,4 +93,5 @@ gasto naranja #d4622b. `con_periodo`: muestra el selector de periodo.
     <a href="{% url 'gestion:gastos' %}{% if con_periodo %}?periodo={{ periodo }}{% endif %}" class="{% if pestana == 'registro' %}act{% endif %}">Registro</a>
     <a href="{% url 'gestion:utilidad' %}{% if con_periodo %}?periodo={{ periodo }}{% endif %}" class="{% if pestana == 'utilidad' %}act{% endif %}">Utilidad por vehículo</a>
     <a href="{% url 'gestion:categorias_gasto' %}" class="{% if pestana == 'categorias' %}act{% endif %}">Centros de costos</a>
+    {% if acceso.gastos.eliminar %}<a href="{% url 'gestion:eliminar_gastos_lote' %}" class="{% if pestana == 'eliminar' %}act{% endif %}">Eliminar lotes</a>{% endif %}
 </nav>

@@ -12056,40 +12056,47 @@ class GastosTests(BaseCRM):
         self.assertRedirects(r, reverse('gestion:gastos'))
         self.assertEqual(Gasto.objects.count(), 3)
 
-    def test_eliminar_en_bloque_los_gastos_de_un_rango_de_fechas(self):
-        """Nov-2026: deshacer un mes mal cargado desde la lista, de tal fecha a tal fecha."""
+    def test_eliminar_lotes_pide_las_fechas_muestra_todo_y_luego_elimina(self):
+        """Nov-2026: deshacer un mes mal cargado en un apartado propio, por pasos."""
         from .models import Gasto
 
-        def gasto(fecha, folio, total='1000', tipo='FACTURA', nombre='ACME'):
+        def gasto(fecha, folio, total='1000', tipo='FACTURA'):
             return Gasto.objects.create(tipo_documento=tipo, folio=folio, fecha_emision=fecha, nit_emisor='900',
-                                        nombre_emisor=nombre, total=Decimal(total), categoria=self.admin_cat)
+                                        nombre_emisor='ACME', total=Decimal(total), categoria=self.admin_cat)
         gasto(datetime.date(2026, 8, 31), 'AGO')
         gasto(datetime.date(2026, 9, 1), 'S1')
-        gasto(datetime.date(2026, 9, 15), 'S2', nombre='OTRO')
+        gasto(datetime.date(2026, 9, 15), 'S2')
         gasto(datetime.date(2026, 9, 30), 'S3', '400', 'NOTA_CREDITO')
         gasto(datetime.date(2026, 10, 1), 'OCT')
         url = reverse('gestion:eliminar_gastos_lote')
         rango = {'desde': '2026-09-01', 'hasta': '2026-09-30'}
-        # La lista ofrece el botón con la cuenta de lo que muestra.
-        pagina = self.client.get(reverse('gestion:gastos'), dict(rango, periodo='personalizado'))
-        self.assertContains(pagina, 'Eliminar estos 3 gastos')
-        # Si la cuenta no es la que la persona vio, no se borra nada.
-        self.client.post(url, dict(rango, n='2'))
+        # La lista del registro NO tiene borrado masivo; lleva al apartado.
+        lista = self.client.get(reverse('gestion:gastos'), dict(rango, periodo='personalizado'))
+        self.assertNotContains(lista, 'Eliminar estos')
+        self.assertContains(lista, 'Eliminar lotes')
+        # Paso 1: sin fechas no lista ni ofrece eliminar.
+        pagina = self.client.get(url)
+        self.assertFalse(pagina.context['buscado'])
+        self.assertNotContains(pagina, 'id="el-boton"')
+        # Paso 2: con las fechas salen TODOS los del rango, y el total con signo.
+        pagina = self.client.get(url, rango)
+        self.assertEqual([g.folio for g in pagina.context['gastos']], ['S1', 'S2', 'S3'])
+        self.assertEqual(pagina.context['total'], Decimal('1600'))
+        self.assertContains(pagina, 'Eliminar 3 gastos')
+        # Paso 3: sin escribir la cantidad, o con una cuenta que ya no es, no se borra nada.
+        self.client.post(url, dict(rango, n='3'))
+        self.client.post(url, dict(rango, n='3', confirma='33'))
+        self.client.post(url, dict(rango, n='2', confirma='2'))
+        self.client.post(url, {'desde': 'x', 'hasta': '2026-09-30', 'n': '3', 'confirma': '3'})
         self.assertEqual(Gasto.objects.count(), 5)
-        # Fechas mal formadas: nada.
-        self.client.post(url, {'desde': 'x', 'hasta': '2026-09-30', 'n': '3'})
-        self.assertEqual(Gasto.objects.count(), 5)
-        # Con un filtro, solo los que lo cumplen.
-        r = self.client.post(url, dict(rango, q='OTRO', n='1'), follow=True)
-        self.assertContains(r, 'Se eliminaron 1 gasto del 01/09/2026 al 30/09/2026')
-        self.assertEqual(set(Gasto.objects.values_list('folio', flat=True)), {'AGO', 'S1', 'S3', 'OCT'})
-        # El rango entero: quedan solo los de los otros meses.
-        r = self.client.post(url, dict(rango, n='2'), follow=True)
-        self.assertContains(r, 'Se eliminaron 2 gastos')
+        r = self.client.post(url, dict(rango, n='3', confirma='3'), follow=True)
+        self.assertContains(r, 'Se eliminaron 3 gastos del 01/09/2026 al 30/09/2026')
         self.assertEqual(set(Gasto.objects.values_list('folio', flat=True)), {'AGO', 'OCT'})
-        # Sin la casilla de eliminar, no.
+        # Sin la casilla de eliminar, ni entra ni borra.
         self.entrar(self.persona('otra', 'Asesores', 'Ana', 'Ruiz'))
-        self.assertEqual(self.client.post(url, {'desde': '2026-01-01', 'hasta': '2026-12-31', 'n': '2'}).status_code, 403)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.post(url, {'desde': '2026-01-01', 'hasta': '2026-12-31',
+                                                'n': '2', 'confirma': '2'}).status_code, 403)
         self.assertEqual(Gasto.objects.count(), 2)
 
     def test_el_lote_aguanta_las_500_filas_que_permite_la_tabla(self):

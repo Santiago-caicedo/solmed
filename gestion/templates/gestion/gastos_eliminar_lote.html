@@ -1,0 +1,111 @@
+{% extends 'gestion/base.html' %}
+{% load humanize %}
+{% block title %}Eliminar lotes de gastos{% endblock %}
+{% block content %}
+{% comment %}
+Nov-2026 (Santiago): eliminar gastos en bloque, en un apartado propio y por
+pasos — primero se eligen las fechas, se ven TODOS los gastos de ese rango y
+solo entonces se pueden eliminar, escribiendo la cantidad. En la lista del
+registro no hay ningún botón de borrado masivo: le pareció peligroso.
+{% endcomment %}
+<style>
+.el-fechas{ display:flex; flex-wrap:wrap; align-items:flex-end; gap:.75rem; padding:.6rem 1.25rem 1.15rem; }
+.el-fechas label{ display:block; font-size:.78rem; color:var(--ink-2); margin-bottom:.2rem; }
+.el-fechas input[type=date]{ min-width:170px; }
+.el-lista{ max-height:60vh; overflow:auto; border-top:1px solid var(--line); }
+.el-lista thead th{ position:sticky; top:0; background:var(--panel); z-index:1; }
+.el-borrar{ border-color:#e3b4b4; }
+.el-borrar .cuerpo{ display:flex; flex-wrap:wrap; align-items:flex-end; gap:.75rem 1.25rem; padding:.4rem 1.25rem 1.2rem; }
+.el-borrar .cuerpo label{ display:block; font-size:.82rem; margin-bottom:.25rem; }
+.el-borrar .cuerpo input{ max-width:140px; }
+</style>
+<div class="gx">
+    {% include 'gestion/partials/_gastos_cabecera.html' %}
+
+    {# ---------- Paso 1: las fechas ---------- #}
+    <div class="gx-panel mb-3">
+        <div class="ph">
+            <h2>Eliminar lotes</h2>
+            <div class="cs">Elige de qué fecha a qué fecha. Primero verás todos los gastos de ese rango; nada se borra hasta que lo confirmes abajo.</div>
+        </div>
+        <form method="get" class="el-fechas">
+            <div>
+                <label for="el-desde">Desde (fecha de emisión)</label>
+                <input type="date" id="el-desde" name="desde" value="{{ desde|date:'Y-m-d' }}" class="form-control form-control-sm" required>
+            </div>
+            <div>
+                <label for="el-hasta">Hasta</label>
+                <input type="date" id="el-hasta" name="hasta" value="{{ hasta|date:'Y-m-d' }}" class="form-control form-control-sm" required>
+            </div>
+            <button class="btn btn-sm btn-primary">Ver los gastos de esas fechas</button>
+        </form>
+    </div>
+
+    {% if buscado %}
+    {# ---------- Paso 2: lo que hay en ese rango ---------- #}
+    <div class="gx-panel mb-3">
+        <div class="ph">
+            <h2>{% if n %}{{ n }} gasto{{ n|pluralize }} del {{ desde|date:"d/m/Y" }} al {{ hasta|date:"d/m/Y" }}{% else %}Sin gastos del {{ desde|date:"d/m/Y" }} al {{ hasta|date:"d/m/Y" }}{% endif %}</h2>
+            {% if n %}<div class="cs">Están todos, sin páginas: revísalos antes de eliminar.</div>{% endif %}
+        </div>
+        {% if n %}
+        <div class="el-lista">
+            <table class="gx-tabla">
+                <thead><tr><th>Fecha</th><th>Documento</th><th>Proveedor</th><th>Cargado a</th><th class="n">Total</th></tr></thead>
+                <tbody>
+                {% for g in gastos %}
+                <tr>
+                    <td class="text-nowrap">{{ g.fecha_emision|date:"d/m/Y" }}</td>
+                    <td><span class="fuerte">{{ g.documento }}</span>{% if g.tipo_documento != 'FACTURA' %}<span class="gx-chip">{{ g.tipo_nombre|cut:" electrónica" }}</span>{% endif %}{% if g.nota %}<small>{{ g.nota }}</small>{% endif %}</td>
+                    <td>{% if g.nombre_emisor %}{{ g.nombre_emisor }}{% else %}<span class="text-muted">Sin proveedor</span>{% endif %}<small>{% if g.nit_emisor %}NIT {{ g.nit_emisor }}{% else %}Sin NIT{% endif %}</small></td>
+                    <td><span class="gx-centro"><i class="bi {% if g.vehiculo_id %}bi-truck{% else %}bi-tag{% endif %}" aria-hidden="true"></i>{{ g.centro }}</span></td>
+                    <td class="n fuerte {% if g.tipo_documento == 'NOTA_CREDITO' %}gx-neg{% endif %}">{% if g.tipo_documento == 'NOTA_CREDITO' %}−{% endif %}${{ g.total|floatformat:0|intcomma }}</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+                <tfoot><tr><td colspan="4">{{ n }} documento{{ n|pluralize }}</td><td class="n">${{ total|floatformat:0|intcomma }}</td></tr></tfoot>
+            </table>
+        </div>
+        {% else %}
+        <div class="gx-vacio">No hay nada que eliminar en esas fechas.</div>
+        {% endif %}
+    </div>
+
+    {% if n %}
+    {# ---------- Paso 3: eliminar ---------- #}
+    <div class="gx-panel el-borrar">
+        <div class="ph">
+            <h2>Eliminar estos {{ n }} gasto{{ n|pluralize }}</h2>
+            <div class="cs">Se borran los {{ n }} de la lista de arriba, que suman ${{ total|floatformat:0|intcomma }}. <span class="text-danger">No se puede deshacer: para recuperarlos habría que volver a cargarlos.</span></div>
+        </div>
+        <form method="post" class="cuerpo" id="el-form">
+            {% csrf_token %}
+            <input type="hidden" name="desde" value="{{ desde|date:'Y-m-d' }}">
+            <input type="hidden" name="hasta" value="{{ hasta|date:'Y-m-d' }}">
+            <input type="hidden" name="n" value="{{ n }}">
+            <div>
+                <label for="el-confirma">Escribe <strong>{{ n }}</strong> para confirmar</label>
+                <input type="text" inputmode="numeric" autocomplete="off" class="form-control" id="el-confirma" name="confirma" data-esperado="{{ n }}">
+            </div>
+            <button type="submit" class="btn btn-danger" id="el-boton" disabled><i class="bi bi-trash me-1" aria-hidden="true"></i>Eliminar {{ n }} gasto{{ n|pluralize }}</button>
+        </form>
+    </div>
+    <script>
+    (function () {
+        var form = document.getElementById('el-form');
+        var campo = document.getElementById('el-confirma');
+        var boton = document.getElementById('el-boton');
+        campo.addEventListener('input', function () {
+            boton.disabled = campo.value.trim() !== campo.getAttribute('data-esperado');
+        });
+        form.addEventListener('submit', function (evento) {
+            if (boton.disabled || form.dataset.enviando) { evento.preventDefault(); return; }
+            form.dataset.enviando = '1';
+            boton.textContent = 'Eliminando…';
+        });
+    })();
+    </script>
+    {% endif %}
+    {% endif %}
+</div>
+{% endblock %}
