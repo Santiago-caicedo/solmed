@@ -1,0 +1,320 @@
+{% extends 'gestion/base.html' %}
+{% load humanize %}
+{% block title %}Reglamento interno{% endblock %}
+{% block content %}
+{% comment %}
+TALENTO HUMANO › REGLAMENTO INTERNO (nov-2026, Santiago).
+
+Dos vistas de la misma página: el reglamento para LEER (índice de capítulos
+que sigue la lectura + buscador) y la PLANILLA de firmas (cada trabajador con
+la fecha en que firmó; la firma queda como un renglón vacío de momento).
+
+Diseño: dentro del sistema (sidebar, IBM Plex, acero y verde de marca). Lo
+propio de esta pantalla es que es un documento legal: el texto va en una hoja
+de lectura con IBM Plex Serif y renglón corto, y la planilla se parece a la
+hoja de firmas en papel. Sin mayúsculas sostenidas ni adornos: el texto es el
+del documento firmado.
+{% endcomment %}
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+.ri{ --serif:'IBM Plex Serif',Georgia,'Times New Roman',serif; --ri-r:12px; --acero:#2b5a82; max-width:1320px; }
+.ri h1{ font-size:1.75rem; font-weight:600; letter-spacing:-.02em; margin:0; }
+.ri-cab{ display:flex; justify-content:space-between; align-items:flex-end; gap:1rem; flex-wrap:wrap; }
+.ri-cab .bajada{ color:var(--ink-2); font-size:.95rem; margin-top:.2rem; }
+.ri-cab .acc{ display:flex; gap:.5rem; flex-wrap:wrap; }
+.ri-tabs{ display:flex; gap:1.5rem; border-bottom:1px solid var(--line); margin:1.1rem 0 1.25rem; }
+.ri-tabs a{ padding:.55rem 0; font-size:.92rem; font-weight:500; color:var(--ink-2); border-bottom:2px solid transparent; margin-bottom:-1px; }
+.ri-tabs a:hover{ color:var(--ink); text-decoration:none!important; }
+.ri-tabs a.act{ color:var(--ink); border-bottom-color:var(--ink); }
+.ri-tabs .cuenta{ font-family:var(--mono); font-size:.78rem; color:var(--ink-3); margin-left:.35rem; }
+.ri-panel{ background:var(--panel); border:1px solid var(--line); border-radius:var(--ri-r); }
+
+/* ---------- Leer ---------- */
+.ri-leer{ display:grid; grid-template-columns:290px minmax(0,1fr); gap:1.25rem; align-items:start; }
+.ri-lado{ position:sticky; top:4.5rem; max-height:calc(100vh - 5.5rem); display:flex; flex-direction:column; }
+.ri-buscar{ padding:.85rem .85rem .7rem; border-bottom:1px solid var(--line-2); }
+.ri-buscar label{ display:block; font-size:.78rem; color:var(--ink-2); margin-bottom:.3rem; }
+.ri-buscar input{ width:100%; font:inherit; font-size:.88rem; border:1px solid var(--line); border-radius:8px; padding:.42rem .65rem; background:var(--panel-2); }
+.ri-buscar input:focus{ outline:2px solid var(--acero); outline-offset:1px; background:#fff; }
+.ri-buscar .res{ font-size:.78rem; color:var(--ink-2); margin-top:.4rem; min-height:1.1em; }
+.ri-indice{ overflow:auto; padding:.4rem .4rem .6rem; }
+.ri-indice a{ display:grid; grid-template-columns:2.6rem 1fr; gap:.25rem; padding:.36rem .5rem; border-radius:7px; color:var(--ink-2); font-size:.84rem; line-height:1.35; }
+.ri-indice a .n{ font-family:var(--mono); font-size:.72rem; color:var(--ink-3); padding-top:.12rem; }
+.ri-indice a .t{ display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.ri-indice a:hover{ background:var(--panel-2); color:var(--ink); text-decoration:none!important; }
+.ri-indice a.act{ background:#eaf1f7; color:var(--ink); font-weight:500; }
+.ri-indice a.act .n{ color:var(--acero); }
+.ri-indice a.sin{ opacity:.35; }
+.ri-indice-movil{ display:none; }
+
+.ri-hoja{ padding:3rem 1.5rem 3.5rem; }
+.ri-hoja > *{ max-width:43rem; margin-left:auto; margin-right:auto; }
+.ri-portada{ padding-bottom:2rem; margin-bottom:2.5rem; border-bottom:1px solid var(--line); }
+.ri-portada .emp{ font-size:.9rem; color:var(--acero); font-weight:600; }
+.ri-portada .tit{ font-family:var(--serif); font-size:2.3rem; font-weight:500; line-height:1.15; letter-spacing:-.015em; margin:.35rem 0 1.1rem; color:var(--ink); }
+.ri-portada dl{ display:flex; flex-wrap:wrap; gap:.6rem 2.2rem; margin:0; }
+.ri-portada dt{ font-size:.76rem; color:var(--ink-3); font-weight:400; }
+.ri-portada dd{ margin:0; font-size:.92rem; font-weight:500; }
+
+.ri-cap{ font-family:var(--serif); font-size:1.03rem; line-height:1.72; color:#1b2632; scroll-margin-top:5rem; }
+.ri-cap + .ri-cap{ margin-top:3.2rem; }
+.ri-cap-cab{ margin-bottom:1.3rem; }
+.ri-cap-num{ display:block; font-family:var(--sans); font-size:.82rem; font-weight:600; color:var(--acero); margin-bottom:.2rem; }
+.ri-cap h2{ font-family:var(--serif); font-size:1.5rem; font-weight:500; line-height:1.25; letter-spacing:-.01em; margin:0; color:var(--ink); }
+.ri-cap p{ margin:0 0 .95rem; }
+.ri-art{ scroll-margin-top:5rem; margin-top:1.5rem!important; }
+.ri-art-n{ font-family:var(--sans); font-size:.86rem; font-weight:600; color:var(--ink); background:#eef2f6; border-radius:5px; padding:.12rem .45rem; margin-right:.55rem; white-space:nowrap; }
+.ri-par{ padding-left:1rem; border-left:2px solid var(--line); }
+.ri-par-n{ font-family:var(--sans); font-size:.86rem; font-weight:600; }
+.ri-inc{ display:grid; grid-template-columns:2rem 1fr; gap:.2rem; margin-bottom:.5rem!important; }
+.ri-inc-n{ font-family:var(--sans); font-size:.88rem; font-weight:500; color:var(--ink-2); }
+.ri-lista{ margin:0 0 .95rem; padding-left:1.4rem; }
+.ri-lista li{ margin-bottom:.4rem; }
+.ri-sub{ font-family:var(--sans); font-size:.98rem; font-weight:600; margin:1.6rem 0 .6rem; color:var(--ink); }
+.ri-centro{ font-family:var(--sans); font-size:.93rem; margin:0 0 .3rem!important; padding-left:1rem; border-left:2px solid var(--line); color:var(--ink); }
+.ri-cierre dl{ margin:0; border-top:1px solid var(--line); padding-top:1.4rem; font-family:var(--sans); font-size:.92rem; }
+.ri-cierre dl > div{ display:grid; grid-template-columns:11rem 1fr; gap:.5rem; padding:.22rem 0; }
+.ri-cierre dt{ color:var(--ink-2); font-weight:400; }
+.ri-cierre dd{ margin:0; font-weight:500; }
+.ri-oculto{ display:none!important; }
+.ri-cap mark{ background:#fff1b8; color:inherit; padding:0 .08em; border-radius:2px; }
+.ri-nada{ text-align:center; color:var(--ink-2); font-size:.95rem; padding:2rem 0; }
+
+/* ---------- Firmas ---------- */
+.ri-resumen{ display:grid; grid-template-columns:minmax(260px,1.1fr) 2fr; gap:1.5rem 2.5rem; padding:1.4rem 1.5rem; align-items:center; margin-bottom:1rem; }
+.ri-resumen .cifra{ font-size:2.1rem; font-weight:600; letter-spacing:-.02em; line-height:1.1; }
+.ri-resumen .cifra small{ font-size:1rem; font-weight:500; color:var(--ink-2); letter-spacing:0; }
+.ri-barra{ height:8px; border-radius:99px; background:var(--line-2); overflow:hidden; margin-top:.75rem; }
+.ri-barra i{ display:block; height:100%; background:var(--brand-600); border-radius:99px; }
+.ri-resumen .txt{ font-size:.92rem; color:var(--ink-2); line-height:1.55; }
+.ri-resumen .txt b{ color:var(--ink); font-weight:600; }
+.ri-planilla{ width:100%; border-collapse:collapse; }
+.ri-planilla th{ font-size:.78rem; font-weight:500; color:var(--ink-2); text-align:left; padding:.7rem 1rem; border-bottom:1px solid var(--line); white-space:nowrap; }
+.ri-planilla td{ padding:.62rem 1rem; border-bottom:1px solid var(--line-2); vertical-align:middle; font-size:.92rem; }
+.ri-planilla tr:last-child td{ border-bottom:0; }
+.ri-planilla .num{ font-family:var(--mono); font-size:.76rem; color:var(--ink-3); width:2.5rem; }
+.ri-planilla .nom{ font-weight:600; color:var(--ink); }
+.ri-planilla .nom a{ color:inherit; }
+.ri-planilla .rol{ color:var(--ink-2); }
+.ri-planilla .fecha{ font-family:var(--mono); font-size:.88rem; white-space:nowrap; }
+.ri-pend{ display:inline-flex; align-items:center; gap:.35rem; font-size:.8rem; font-weight:600; color:var(--warn); background:var(--warn-tint); border:1px solid var(--warn-line); border-radius:99px; padding:.12rem .6rem; }
+.ri-nota{ display:block; font-size:.8rem; color:var(--ink-2); margin-top:.25rem; }
+.ri-firma{ width:210px; }
+.ri-renglon{ height:1.9rem; border-bottom:1px solid #9aa6b3; display:flex; align-items:flex-end; }
+.ri-renglon img{ max-height:1.8rem; max-width:100%; }
+.ri-editar summary{ list-style:none; cursor:pointer; font-size:.82rem; color:var(--acero); font-weight:500; white-space:nowrap; }
+.ri-editar summary::-webkit-details-marker{ display:none; }
+.ri-editar form{ display:flex; align-items:center; gap:.35rem; margin-top:.4rem; }
+.ri-editar input{ font:inherit; font-size:.84rem; border:1px solid var(--line); border-radius:6px; padding:.25rem .45rem; }
+.ri-pie{ font-size:.82rem; color:var(--ink-2); margin-top:.9rem; }
+
+@media (max-width: 991px){
+    .ri-leer{ grid-template-columns:1fr; }
+    .ri-lado{ position:static; max-height:none; }
+    .ri-indice{ display:none; }
+    .ri-indice-movil{ display:block; padding:.2rem .85rem .8rem; }
+    .ri-indice-movil summary{ font-size:.88rem; font-weight:500; color:var(--acero); cursor:pointer; padding:.4rem 0; }
+    .ri-indice-movil[open] + .ri-indice, .ri-lado.abierto .ri-indice{ display:block; max-height:50vh; }
+    .ri-hoja{ padding:2rem 1.1rem 2.5rem; }
+    .ri-portada .tit{ font-size:1.8rem; }
+    .ri-resumen{ grid-template-columns:1fr; }
+    .ri-firma{ width:140px; }
+    .ri-planilla .num, .ri-planilla th.num{ display:none; }
+}
+@media (prefers-reduced-motion: no-preference){ html{ scroll-behavior:smooth; } }
+</style>
+
+<div class="ri">
+    <div class="ri-cab">
+        <div>
+            <h1>Reglamento interno de trabajo</h1>
+            <div class="bajada">SOLMED S.A.S. Versión de {{ version|lower }}, vigente desde el {{ vigente_desde|date:"j \d\e F \d\e Y"|lower }}.</div>
+        </div>
+        <div class="acc">
+            <a href="{% url 'gestion:reglamento_interno_pdf' %}" target="_blank" rel="noopener" class="btn btn-sm btn-secondary"><i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>Ver el documento original</a>
+            <a href="{% url 'gestion:reglamento_interno_pdf' %}?descargar=1" class="btn btn-sm btn-primary"><i class="bi bi-download me-1" aria-hidden="true"></i>Descargar PDF</a>
+        </div>
+    </div>
+    <nav class="ri-tabs" aria-label="Secciones del reglamento">
+        <a href="{% url 'gestion:reglamento_interno' %}" class="{% if ver == 'texto' %}act{% endif %}" {% if ver == 'texto' %}aria-current="page"{% endif %}>Reglamento</a>
+        <a href="{% url 'gestion:reglamento_interno' %}?ver=firmas" class="{% if ver == 'firmas' %}act{% endif %}" {% if ver == 'firmas' %}aria-current="page"{% endif %}>Firmas<span class="cuenta">{{ resumen.firmaron }} de {{ resumen.total }}</span></a>
+    </nav>
+
+    {% if ver == 'texto' %}
+    {# ================= El reglamento, para leer ================= #}
+    <div class="ri-leer">
+        <aside class="ri-panel ri-lado" id="ri-lado">
+            <div class="ri-buscar">
+                <label for="ri-q">Buscar en el reglamento</label>
+                <input type="search" id="ri-q" placeholder="Vacaciones, permisos, sanciones…" autocomplete="off">
+                <div class="res" id="ri-res" aria-live="polite"></div>
+            </div>
+            <details class="ri-indice-movil" id="ri-movil"><summary>Ver los capítulos</summary></details>
+            <nav class="ri-indice" id="ri-indice" aria-label="Capítulos">
+                {% include 'gestion/partials/_reglamento_indice.html' %}
+            </nav>
+        </aside>
+
+        <article class="ri-panel ri-hoja" id="ri-hoja">
+            <header class="ri-portada">
+                <div class="emp">Soluciones Medioambientales SOLMED S.A.S.</div>
+                <div class="tit">Reglamento Interno de Trabajo</div>
+                <dl>
+                    <div><dt>Versión</dt><dd>{{ version }}</dd></div>
+                    <div><dt>Vigente desde</dt><dd>{{ vigente_desde|date:"d/m/Y" }}</dd></div>
+                    <div><dt>Contenido</dt><dd>30 capítulos, 100 artículos</dd></div>
+                    <div><dt>Firmado por</dt><dd><a href="{% url 'gestion:reglamento_interno' %}?ver=firmas">{{ resumen.firmaron }} de {{ resumen.total }} trabajadores</a></dd></div>
+                </dl>
+            </header>
+            {% include 'gestion/partials/_reglamento_texto.html' %}
+            <p class="ri-nada ri-oculto" id="ri-nada">Nada en el reglamento coincide con esa búsqueda. Prueba con otra palabra.</p>
+        </article>
+    </div>
+
+    <script>
+    (function () {
+        var hoja = document.getElementById('ri-hoja');
+        var indice = document.getElementById('ri-indice');
+        var enlaces = {};
+        indice.querySelectorAll('a').forEach(function (a) { enlaces[a.getAttribute('href').slice(1)] = a; });
+        var caps = Array.prototype.slice.call(hoja.querySelectorAll('.ri-cap'));
+
+        // ---- El índice sigue la lectura ----
+        if ('IntersectionObserver' in window) {
+            var visibles = {};
+            var vigia = new IntersectionObserver(function (entradas) {
+                entradas.forEach(function (e) { visibles[e.target.id] = e.isIntersecting; });
+                var actual = null;
+                caps.some(function (c) { if (visibles[c.id]) { actual = c.id; return true; } return false; });
+                if (!actual) return;
+                Object.keys(enlaces).forEach(function (id) { enlaces[id].classList.toggle('act', id === actual); });
+                var a = enlaces[actual];
+                if (a && indice.scrollHeight > indice.clientHeight) {
+                    var arriba = a.offsetTop - indice.offsetTop;
+                    if (arriba < indice.scrollTop || arriba > indice.scrollTop + indice.clientHeight - 60) {
+                        indice.scrollTop = arriba - indice.clientHeight / 3;
+                    }
+                }
+            }, { rootMargin: '-80px 0px -55% 0px' });
+            caps.forEach(function (c) { vigia.observe(c); });
+        }
+
+        // ---- En el celular el índice se abre y, al elegir, se cierra ----
+        var movil = document.getElementById('ri-movil');
+        var lado = document.getElementById('ri-lado');
+        movil.addEventListener('toggle', function () { lado.classList.toggle('abierto', movil.open); });
+        indice.addEventListener('click', function (e) { if (e.target.closest('a')) movil.open = false; });
+
+        // ---- Buscador: deja a la vista solo los párrafos que coinciden ----
+        var campo = document.getElementById('ri-q');
+        var res = document.getElementById('ri-res');
+        var nada = document.getElementById('ri-nada');
+        function plano(t) { return t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+        var piezas = [];
+        caps.forEach(function (cap) {
+            cap.querySelectorAll(':scope > p, :scope > ul > .ri-item, :scope > h3, :scope > dl > div').forEach(function (el) {
+                piezas.push({ el: el, cap: cap, texto: plano(el.textContent), original: el.innerHTML });
+            });
+        });
+        function resaltar(el, q) {
+            var caminante = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), nodos = [], n;
+            while ((n = caminante.nextNode())) nodos.push(n);
+            nodos.forEach(function (nodo) {
+                var t = nodo.nodeValue, p = plano(t), i = p.indexOf(q);
+                if (i < 0 || p.length !== t.length) return;
+                var frag = document.createDocumentFragment(), desde = 0;
+                while (i >= 0) {
+                    frag.appendChild(document.createTextNode(t.slice(desde, i)));
+                    var m = document.createElement('mark'); m.textContent = t.slice(i, i + q.length); frag.appendChild(m);
+                    desde = i + q.length; i = p.indexOf(q, desde);
+                }
+                frag.appendChild(document.createTextNode(t.slice(desde)));
+                nodo.parentNode.replaceChild(frag, nodo);
+            });
+        }
+        var espera;
+        function buscar() {
+            var q = plano(campo.value.trim());
+            var activa = q.length >= 3, cuenta = 0, conAlgo = {};
+            piezas.forEach(function (p) {
+                p.el.innerHTML = p.original;
+                var si = !activa || p.texto.indexOf(q) >= 0;
+                p.el.classList.toggle('ri-oculto', !si);
+                if (activa && si) { cuenta++; conAlgo[p.cap.id] = true; resaltar(p.el, q); }
+            });
+            caps.forEach(function (cap) {
+                var ver = !activa || conAlgo[cap.id];
+                cap.classList.toggle('ri-oculto', !ver);
+                cap.querySelectorAll(':scope > ul').forEach(function (ul) {
+                    ul.classList.toggle('ri-oculto', activa && !ul.querySelector('.ri-item:not(.ri-oculto)'));
+                });
+                if (enlaces[cap.id]) enlaces[cap.id].classList.toggle('sin', !ver);
+            });
+            nada.classList.toggle('ri-oculto', !activa || cuenta > 0);
+            res.textContent = !campo.value.trim() ? '' : !activa ? 'Escribe al menos 3 letras.'
+                : cuenta === 0 ? 'Sin coincidencias.'
+                : cuenta + (cuenta === 1 ? ' párrafo coincide, en ' : ' párrafos coinciden, en ') +
+                  Object.keys(conAlgo).length + (Object.keys(conAlgo).length === 1 ? ' capítulo.' : ' capítulos.');
+        }
+        campo.addEventListener('input', function () { clearTimeout(espera); espera = setTimeout(buscar, 180); });
+    })();
+    </script>
+
+    {% else %}
+    {# ================= La planilla de firmas ================= #}
+    <div class="ri-panel ri-resumen">
+        <div>
+            <div class="cifra">{{ resumen.firmaron }} <small>de {{ resumen.total }} trabajadores firmaron</small></div>
+            <div class="ri-barra" role="img" aria-label="{{ resumen.pct }}% de los trabajadores firmó"><i style="width:{{ resumen.pct }}%"></i></div>
+        </div>
+        <div class="txt">
+            {% if resumen.pendientes %}
+            <b>{{ resumen.pendientes }} pendiente{{ resumen.pendientes|pluralize }}:</b>
+            {% for f in pendientes %}{{ f.nombre }}{% if f.nota %} ({{ f.nota|lower }}){% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}.
+            {% else %}
+            <b>Todos los trabajadores de la planilla firmaron.</b>
+            {% endif %}
+            Aquí queda la fecha en que cada uno firmó. La firma todavía no se guarda en el sistema: el renglón está para cuando se recoja.
+        </div>
+    </div>
+
+    <div class="ri-panel">
+        <div class="table-responsive">
+            <table class="ri-planilla">
+                <thead><tr><th class="num">N.º</th><th>Trabajador</th><th>Rol</th><th>Fecha de la firma</th><th>Firma</th>{% if edita_personal %}<th></th>{% endif %}</tr></thead>
+                <tbody>
+                {% for f in firmas %}
+                <tr>
+                    <td class="num">{{ forloop.counter|stringformat:"02d" }}</td>
+                    <td class="nom">{% if f.persona_id %}<a href="{% url 'gestion:ficha_persona' f.persona_id %}" title="Abrir su ficha">{{ f.nombre }}</a>{% else %}{{ f.nombre }}{% endif %}</td>
+                    <td class="rol">{{ f.rol }}</td>
+                    <td>
+                        {% if f.fecha_firma %}<span class="fecha">{{ f.fecha_firma|date:"d/m/Y" }}</span>
+                        {% else %}<span class="ri-pend"><i class="bi bi-hourglass-split" aria-hidden="true"></i>Pendiente</span>{% if f.nota %}<span class="ri-nota">{{ f.nota }}</span>{% endif %}{% endif %}
+                    </td>
+                    <td class="ri-firma">
+                        <div class="ri-renglon">{% if f.firma %}<img src="{{ f.firma.url }}" alt="Firma de {{ f.nombre }}">{% endif %}</div>
+                    </td>
+                    {% if edita_personal %}
+                    <td>
+                        <details class="ri-editar">
+                            <summary>{% if f.fecha_firma %}Cambiar fecha{% else %}Poner fecha{% endif %}</summary>
+                            <form method="post">
+                                {% csrf_token %}
+                                <input type="hidden" name="firma" value="{{ f.pk }}">
+                                <input type="date" name="fecha" value="{{ f.fecha_firma|date:'Y-m-d' }}" aria-label="Fecha de la firma de {{ f.nombre }}">
+                                <button class="btn btn-sm btn-primary">Guardar</button>
+                            </form>
+                        </details>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <p class="ri-pie">Planilla entregada por la empresa el 28 de noviembre de 2026.{% if edita_personal %} Para dejar a alguien sin fecha, borra la fecha y guarda.{% endif %}</p>
+    {% endif %}
+</div>
+{% endblock %}

@@ -3717,3 +3717,31 @@ class Gasto(models.Model):
     def valor(self):
         """Lo que suma en la estadística: la nota crédito resta."""
         return -self.total if self.tipo_documento == 'NOTA_CREDITO' else self.total
+
+
+class FirmaReglamento(models.Model):
+    """
+    La constancia de que un trabajador firmó el Reglamento Interno de Trabajo
+    (nov-2026, Santiago; Talento humano › Reglamento interno). De momento solo
+    se registra la FECHA: la firma en sí (`firma`) queda vacía hasta que se
+    decida cómo recogerla. El nombre y el rol se guardan como texto porque la
+    planilla viene de la empresa y no todos tienen cuenta; `persona` enlaza
+    con su ficha cuando el nombre coincide.
+    """
+    persona = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name='firmas_reglamento', verbose_name="Persona")
+    nombre = models.CharField(max_length=160, verbose_name="Nombre")
+    rol = models.CharField(max_length=80, blank=True, verbose_name="Rol")
+    fecha_firma = models.DateField(null=True, blank=True, verbose_name="Fecha de la firma")
+    nota = models.CharField(max_length=200, blank=True, verbose_name="Nota",
+                            help_text="Por qué no ha firmado, si aplica.")
+    firma = models.ImageField(upload_to='reglamento/firmas/', null=True, blank=True, verbose_name="Firma")
+    creado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['nombre']
+        verbose_name = "Firma del reglamento interno"
+        verbose_name_plural = "Firmas del reglamento interno"
+
+    def __str__(self):
+        return f"{self.nombre} · {self.fecha_firma or 'sin firmar'}"

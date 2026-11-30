@@ -2,7 +2,7 @@
 from django.urls import path
 from django.views.generic import RedirectView
 
-from . import aprobacion, cotizaciones, gastos, gerencia, views, visitas
+from . import aprobacion, cotizaciones, gastos, gerencia, reglamento, views, visitas
 
 app_name = 'gestion'
 
@@ -209,6 +209,9 @@ urlpatterns = [
     path('disposiciones/historial/', views.HistorialDisposicionesView.as_view(), name='historial_disposiciones'),
     # Las agendadas en una tabla, para confirmarlas con los tiempos de cada uno (oct-2026).
     path('disposiciones/agendadas/', views.DisposicionesAgendadasView.as_view(), name='disposiciones_agendadas'),
+    # Talento humano › Reglamento interno (nov-2026)
+    path('talento-humano/reglamento/', reglamento.ReglamentoInternoView.as_view(), name='reglamento_interno'),
+    path('talento-humano/reglamento/pdf/', reglamento.ReglamentoInternoPDFView.as_view(), name='reglamento_interno_pdf'),
     path('personal/', views.ListaPersonalView.as_view(), name='lista_personal'),
     path('personal/nueva/', views.CrearPersonaView.as_view(), name='crear_persona'),
     path('personal/<int:pk>/', views.FichaPersonaView.as_view(), name='ficha_persona'),

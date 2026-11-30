@@ -13115,3 +13115,77 @@ class AccesosDeAsesorTests(BaseCRM):
         self.entrar(self.asesor)
         self.assertEqual(self.estado('gestion:ficha_cliente', ajeno.pk), 404)
         self.assertEqual(self.estado('gestion:ficha_cliente', self.cli.pk), 200)
+
+
+# ============================================================
+#  Talento humano › Reglamento interno
+# ============================================================
+
+class ReglamentoInternoTests(BaseCRM):
+    """
+    Nov-2026 (Santiago): el Reglamento Interno de Trabajo para leer dentro del
+    sistema y la planilla con la fecha en que firmó cada trabajador. La firma
+    queda vacía de momento. Lo ve quien entra a Personal.
+    """
+
+    def setUp(self):
+        self.admin = self.persona('jefa', 'Administradores', 'Nancy', 'Sandoval')
+        self.talento = self.persona('talento', 'Talento Humano')
+        self.conductor = self.persona('chofer', 'Conductores')
+        self.url = reverse('gestion:reglamento_interno')
+
+    def test_el_reglamento_se_lee_completo_con_su_indice(self):
+        self.entrar(self.talento)
+        pagina = self.client.get(self.url)
+        self.assertEqual(pagina.status_code, 200)
+        for trozo in ('Talento humano', 'Reglamento interno',        # el menú lateral
+                      'id="preambulo"', 'id="cap-1"', 'id="cap-30"', 'id="art-1"', 'id="art-100"',
+                      'Capítulo XXX', 'Publicación, derogatoria y vigencia', 'GUSTAVO ADOLFO ALARCÓN GARZÓN'):
+            self.assertContains(pagina, trozo)
+        # El documento original se descarga desde el sistema.
+        pdf = self.client.get(reverse('gestion:reglamento_interno_pdf'))
+        self.assertEqual((pdf.status_code, pdf['Content-Type']), (200, 'application/pdf'))
+        b''.join(pdf.streaming_content)
+
+    def test_la_planilla_trae_la_fecha_de_cada_trabajador_y_la_firma_vacia(self):
+        from .models import FirmaReglamento
+        self.assertEqual(FirmaReglamento.objects.count(), 23)
+        self.assertEqual(FirmaReglamento.objects.filter(fecha_firma__isnull=False).count(), 22)
+        self.assertFalse(FirmaReglamento.objects.exclude(firma='').exclude(firma__isnull=True).exists())
+        anuar = FirmaReglamento.objects.get(nombre__startswith='Anuar')
+        self.assertEqual((anuar.rol, anuar.fecha_firma), ('Ayudantes', datetime.date(2026, 10, 4)))
+        self.entrar(self.admin)
+        pagina = self.client.get(self.url, {'ver': 'firmas'})
+        self.assertEqual(pagina.context['resumen'], {'total': 23, 'firmaron': 22, 'pendientes': 1, 'pct': 96})
+        self.assertContains(pagina, '04/10/2026')
+        self.assertContains(pagina, 'Jose Leonidas Hoyos Martinez')
+        self.assertContains(pagina, 'Incapacitado: aún no lo firma')
+        self.assertContains(pagina, 'class="ri-renglon"', count=23)
+        self.assertNotContains(pagina, 'alt="Firma de')
+
+    def test_poner_la_fecha_al_que_faltaba(self):
+        from .models import FirmaReglamento
+        jose = FirmaReglamento.objects.get(fecha_firma__isnull=True)
+        self.entrar(self.talento)
+        manana = timezone.localdate() + datetime.timedelta(days=1)
+        self.client.post(self.url, {'firma': jose.pk, 'fecha': manana.isoformat()})
+        jose.refresh_from_db()
+        self.assertIsNone(jose.fecha_firma, "una fecha futura no se acepta")
+        hoy = timezone.localdate()
+        r = self.client.post(self.url, {'firma': jose.pk, 'fecha': hoy.isoformat()}, follow=True)
+        jose.refresh_from_db()
+        self.assertEqual((jose.fecha_firma, jose.nota), (hoy, ''))
+        self.assertEqual(r.context['resumen']['firmaron'], 23)
+        # Borrar la fecha lo deja pendiente otra vez.
+        self.client.post(self.url, {'firma': jose.pk, 'fecha': ''})
+        jose.refresh_from_db()
+        self.assertIsNone(jose.fecha_firma)
+
+    def test_quien_no_entra_a_personal_no_lo_ve(self):
+        self.entrar(self.conductor)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.client.get(reverse('gestion:reglamento_interno_pdf')).status_code, 403)
+        from .models import FirmaReglamento
+        jose = FirmaReglamento.objects.get(fecha_firma__isnull=True)
+        self.assertEqual(self.client.post(self.url, {'firma': jose.pk, 'fecha': '2026-11-01'}).status_code, 403)
+

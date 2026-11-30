@@ -619,6 +619,16 @@
         </li>
         {% endif %}
 
+        {% if ve_personal %}
+        {# Talento humano (nov-2026): el reglamento interno y sus firmas. Lo ve quien entra a Personal. #}
+        <li class="nav-section">Talento humano</li>
+        <li>
+            <a href="{% url 'gestion:reglamento_interno' %}" class="nav-link {% if '/talento-humano/reglamento/' in request.path %}active{% endif %}">
+                <i class="bi bi-journal-bookmark-fill"></i>Reglamento interno
+            </a>
+        </li>
+        {% endif %}
+
     </ul>
     </div>
 
