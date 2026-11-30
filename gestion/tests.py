@@ -13160,7 +13160,10 @@ class ReglamentoInternoTests(BaseCRM):
         self.assertContains(pagina, '04/10/2026')
         self.assertContains(pagina, 'Jose Leonidas Hoyos Martinez')
         self.assertContains(pagina, 'Incapacitado: aún no lo firma')
-        self.assertContains(pagina, 'class="ri-renglon"', count=23)
+        # Nov-2026: en cada fila sin firma, el botón verde; por ahora solo abre el aviso.
+        self.assertContains(pagina, 'Registrar firma</button>', count=23)
+        self.assertContains(pagina, 'La firma aún no está disponible')
+        self.assertNotContains(pagina, 'class="ri-renglon"')
         self.assertNotContains(pagina, 'alt="Firma de')
 
     def test_poner_la_fecha_al_que_faltaba(self):

@@ -102,6 +102,10 @@ del documento firmado.
 .ri-firma{ width:210px; }
 .ri-renglon{ height:1.9rem; border-bottom:1px solid #9aa6b3; display:flex; align-items:flex-end; }
 .ri-renglon img{ max-height:1.8rem; max-width:100%; }
+.ri-firmar{ white-space:nowrap; }
+.ri-aviso-icono{ display:inline-flex; align-items:center; justify-content:center; width:2.8rem; height:2.8rem; border-radius:50%; background:var(--brand-tint); color:var(--brand-600); font-size:1.2rem; margin-bottom:.8rem; }
+.ri-aviso-titulo{ font-size:1.05rem; font-weight:600; margin:0 0 .4rem; }
+.ri-aviso-texto{ font-size:.9rem; color:var(--ink-2); margin:0 0 1.1rem; line-height:1.5; }
 .ri-editar summary{ list-style:none; cursor:pointer; font-size:.82rem; color:var(--acero); font-weight:500; white-space:nowrap; }
 .ri-editar summary::-webkit-details-marker{ display:none; }
 .ri-editar form{ display:flex; align-items:center; gap:.35rem; margin-top:.4rem; }
@@ -274,7 +278,7 @@ del documento firmado.
             {% else %}
             <b>Todos los trabajadores de la planilla firmaron.</b>
             {% endif %}
-            Aquí queda la fecha en que cada uno firmó. La firma todavía no se guarda en el sistema: el renglón está para cuando se recoja.
+            Aquí queda la fecha en que cada uno firmó. La firma todavía no se recoge en el sistema: «Registrar firma» se habilitará más adelante.
         </div>
     </div>
 
@@ -293,7 +297,12 @@ del documento firmado.
                         {% else %}<span class="ri-pend"><i class="bi bi-hourglass-split" aria-hidden="true"></i>Pendiente</span>{% if f.nota %}<span class="ri-nota">{{ f.nota }}</span>{% endif %}{% endif %}
                     </td>
                     <td class="ri-firma">
-                        <div class="ri-renglon">{% if f.firma %}<img src="{{ f.firma.url }}" alt="Firma de {{ f.nombre }}">{% endif %}</div>
+                        {% if f.firma %}
+                        <div class="ri-renglon"><img src="{{ f.firma.url }}" alt="Firma de {{ f.nombre }}"></div>
+                        {% else %}
+                        {# Nov-2026: la firma del personal aún no está habilitada; el botón solo avisa. #}
+                        <button type="button" class="btn btn-sm btn-success ri-firmar" data-bs-toggle="modal" data-bs-target="#ri-aviso-firma"><i class="bi bi-pen me-1" aria-hidden="true"></i>Registrar firma</button>
+                        {% endif %}
                     </td>
                     {% if edita_personal %}
                     <td>
@@ -312,6 +321,18 @@ del documento firmado.
                 {% endfor %}
                 </tbody>
             </table>
+        </div>
+    </div>
+    <div class="modal fade" id="ri-aviso-firma" tabindex="-1" aria-labelledby="ri-aviso-titulo" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content">
+                <div class="modal-body text-center p-4">
+                    <i class="bi bi-pen ri-aviso-icono" aria-hidden="true"></i>
+                    <h2 class="ri-aviso-titulo" id="ri-aviso-titulo">La firma aún no está disponible</h2>
+                    <p class="ri-aviso-texto">Todavía no se ha habilitado la firma del reglamento para el personal. Por ahora queda registrada solo la fecha.</p>
+                    <button type="button" class="btn btn-sm btn-primary px-4" data-bs-dismiss="modal">Entendido</button>
+                </div>
+            </div>
         </div>
     </div>
     <p class="ri-pie">Planilla entregada por la empresa el 28 de noviembre de 2026.{% if edita_personal %} Para dejar a alguien sin fecha, borra la fecha y guarda.{% endif %}</p>
