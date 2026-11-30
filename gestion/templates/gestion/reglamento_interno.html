@@ -7,7 +7,7 @@ TALENTO HUMANO › REGLAMENTO INTERNO (nov-2026, Santiago).
 
 Dos vistas de la misma página: el reglamento para LEER (índice de capítulos
 que sigue la lectura + buscador) y la PLANILLA de firmas (cada trabajador con
-la fecha en que firmó; la firma queda como un renglón vacío de momento).
+la fecha en que firmó, y su firma cuando se recoge con «Registrar firma»).
 
 Diseño: dentro del sistema (sidebar, IBM Plex, acero y verde de marca). Lo
 propio de esta pantalla es que es un documento legal: el texto va en una hoja
@@ -103,9 +103,9 @@ del documento firmado.
 .ri-renglon{ height:1.9rem; border-bottom:1px solid #9aa6b3; display:flex; align-items:flex-end; }
 .ri-renglon img{ max-height:1.8rem; max-width:100%; }
 .ri-firmar{ white-space:nowrap; }
-.ri-aviso-icono{ display:inline-flex; align-items:center; justify-content:center; width:2.8rem; height:2.8rem; border-radius:50%; background:var(--brand-tint); color:var(--brand-600); font-size:1.2rem; margin-bottom:.8rem; }
-.ri-aviso-titulo{ font-size:1.05rem; font-weight:600; margin:0 0 .4rem; }
-.ri-aviso-texto{ font-size:.9rem; color:var(--ink-2); margin:0 0 1.1rem; line-height:1.5; }
+.ri-copia{ display:block; font-size:.76rem; color:var(--ink-2); margin-top:.25rem; white-space:nowrap; }
+.ri-copia i{ margin-right:.25rem; }
+a.ri-renglon:hover{ text-decoration:none!important; background:var(--panel-2); }
 .ri-editar summary{ list-style:none; cursor:pointer; font-size:.82rem; color:var(--acero); font-weight:500; white-space:nowrap; }
 .ri-editar summary::-webkit-details-marker{ display:none; }
 .ri-editar form{ display:flex; align-items:center; gap:.35rem; margin-top:.4rem; }
@@ -278,7 +278,7 @@ del documento firmado.
             {% else %}
             <b>Todos los trabajadores de la planilla firmaron.</b>
             {% endif %}
-            Aquí queda la fecha en que cada uno firmó. La firma todavía no se recoge en el sistema: «Registrar firma» se habilitará más adelante.
+            Aquí queda la fecha en que cada uno firmó{% if resumen.con_firma %}; {{ resumen.con_firma }} ya tiene{{ resumen.con_firma|pluralize:"n" }} la firma en el sistema{% endif %}.{% if edita_personal %} «Registrar firma» abre la hoja para que la persona firme con el dedo, y le llega su copia al correo.{% endif %}
         </div>
     </div>
 
@@ -298,10 +298,13 @@ del documento firmado.
                     </td>
                     <td class="ri-firma">
                         {% if f.firma %}
-                        <div class="ri-renglon"><img src="{{ f.firma.url }}" alt="Firma de {{ f.nombre }}"></div>
+                        <a class="ri-renglon" href="{% url 'gestion:copia_reglamento_firmado' f.pk %}" target="_blank" rel="noopener" title="Ver su copia firmada"><img src="{{ f.firma.url }}" alt="Firma de {{ f.nombre }}"></a>
+                        <span class="ri-copia">{% if f.copia_enviada_en %}<i class="bi bi-envelope-check" aria-hidden="true"></i>Copia enviada{% else %}<i class="bi bi-envelope-exclamation" aria-hidden="true"></i>Copia sin enviar{% endif %}{% if edita_personal %} · <a href="{% url 'gestion:firmar_reglamento' f.pk %}">{% if f.copia_enviada_en %}Reenviar{% else %}Enviar{% endif %}</a>{% endif %}</span>
+                        {% elif edita_personal %}
+                        {# Dic-2026: abre la hoja para firmar con el dedo en el celular. #}
+                        <a class="btn btn-sm btn-success ri-firmar" href="{% url 'gestion:firmar_reglamento' f.pk %}"><i class="bi bi-pen me-1" aria-hidden="true"></i>Registrar firma</a>
                         {% else %}
-                        {# Nov-2026: la firma del personal aún no está habilitada; el botón solo avisa. #}
-                        <button type="button" class="btn btn-sm btn-success ri-firmar" data-bs-toggle="modal" data-bs-target="#ri-aviso-firma"><i class="bi bi-pen me-1" aria-hidden="true"></i>Registrar firma</button>
+                        <div class="ri-renglon" aria-label="Sin firma"></div>
                         {% endif %}
                     </td>
                     {% if edita_personal %}
@@ -321,18 +324,6 @@ del documento firmado.
                 {% endfor %}
                 </tbody>
             </table>
-        </div>
-    </div>
-    <div class="modal fade" id="ri-aviso-firma" tabindex="-1" aria-labelledby="ri-aviso-titulo" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-sm">
-            <div class="modal-content">
-                <div class="modal-body text-center p-4">
-                    <i class="bi bi-pen ri-aviso-icono" aria-hidden="true"></i>
-                    <h2 class="ri-aviso-titulo" id="ri-aviso-titulo">La firma aún no está disponible</h2>
-                    <p class="ri-aviso-texto">Todavía no se ha habilitado la firma del reglamento para el personal. Por ahora queda registrada solo la fecha.</p>
-                    <button type="button" class="btn btn-sm btn-primary px-4" data-bs-dismiss="modal">Entendido</button>
-                </div>
-            </div>
         </div>
     </div>
     <p class="ri-pie">Planilla entregada por la empresa el 28 de noviembre de 2026.{% if edita_personal %} Para dejar a alguien sin fecha, borra la fecha y guarda.{% endif %}</p>

@@ -212,6 +212,8 @@ urlpatterns = [
     # Talento humano › Reglamento interno (nov-2026)
     path('talento-humano/reglamento/', reglamento.ReglamentoInternoView.as_view(), name='reglamento_interno'),
     path('talento-humano/reglamento/pdf/', reglamento.ReglamentoInternoPDFView.as_view(), name='reglamento_interno_pdf'),
+    path('talento-humano/reglamento/firmar/<int:pk>/', reglamento.FirmarReglamentoView.as_view(), name='firmar_reglamento'),
+    path('talento-humano/reglamento/copia/<int:pk>/', reglamento.CopiaFirmadaReglamentoView.as_view(), name='copia_reglamento_firmado'),
     path('personal/', views.ListaPersonalView.as_view(), name='lista_personal'),
     path('personal/nueva/', views.CrearPersonaView.as_view(), name='crear_persona'),
     path('personal/<int:pk>/', views.FichaPersonaView.as_view(), name='ficha_persona'),

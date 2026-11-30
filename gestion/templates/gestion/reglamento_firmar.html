@@ -1,0 +1,168 @@
+{% extends 'gestion/base.html' %}
+{% load static %}
+{% block title %}Firma del reglamento · {{ f.nombre }}{% endblock %}
+{% block content %}
+{% comment %}
+TALENTO HUMANO › REGLAMENTO INTERNO › FIRMAR (dic-2026, Santiago).
+
+La administradora abre esta hoja en SU celular y se lo pasa al trabajador,
+que firma con el dedo (misma librería que las actas de servicio). Al guardar,
+al correo del trabajador le llega su copia del reglamento con su firma.
+
+Diseño: la misma hoja de lectura del reglamento (IBM Plex Serif) para lo que
+se declara, y un recuadro de firma grande, con renglón, que ocupa el ancho del
+teléfono. Un solo botón verde; no se activa hasta que hay firma.
+{% endcomment %}
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif:wght@400;500&display=swap" rel="stylesheet">
+<style>
+.rf{ --serif:'IBM Plex Serif',Georgia,'Times New Roman',serif; --acero:#2b5a82; max-width:44rem; }
+.rf-volver{ display:inline-flex; align-items:center; gap:.35rem; font-size:.88rem; color:var(--ink-2); margin-bottom:.9rem; }
+.rf-volver:hover{ color:var(--ink); }
+.rf-hoja{ background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:1.6rem 1.6rem 1.4rem; }
+.rf-quien{ font-size:.86rem; color:var(--acero); font-weight:600; }
+.rf h1{ font-family:var(--serif); font-size:1.75rem; font-weight:500; letter-spacing:-.01em; line-height:1.2; margin:.15rem 0 .2rem; }
+.rf-rol{ color:var(--ink-2); font-size:.95rem; }
+.rf-decl{ font-family:var(--serif); font-size:1.06rem; line-height:1.7; color:#1b2632; margin:1.3rem 0 1.4rem; padding:1rem 1.1rem; background:var(--panel-2); border-radius:10px; }
+.rf-campo{ margin-bottom:1.2rem; }
+.rf-campo label{ display:block; font-size:.86rem; font-weight:500; margin-bottom:.3rem; }
+.rf-campo .ayuda{ font-size:.8rem; color:var(--ink-2); margin-top:.3rem; }
+.rf-campo input{ width:100%; font:inherit; font-size:1rem; border:1px solid var(--line); border-radius:9px; padding:.6rem .75rem; min-height:44px; }
+.rf-campo input:focus{ outline:2px solid var(--acero); outline-offset:1px; }
+.rf-firma-cab{ display:flex; justify-content:space-between; align-items:baseline; gap:1rem; margin-bottom:.35rem; }
+.rf-firma-cab span{ font-size:.86rem; font-weight:500; }
+.rf-borrar{ border:0; background:none; color:var(--acero); font-size:.88rem; font-weight:500; padding:.4rem 0; min-height:44px; }
+.rf-borrar:disabled{ color:var(--ink-3); }
+.rf-caja{ position:relative; border:1.5px dashed #b9c3ce; border-radius:12px; background:#fff; overflow:hidden; }
+.rf-caja.lleno{ border-style:solid; border-color:#8fa0b1; }
+#rf-pad{ display:block; width:100%; height:230px; touch-action:none; cursor:crosshair; position:relative; z-index:1; }
+.rf-renglon{ position:absolute; left:1.4rem; right:1.4rem; bottom:52px; border-bottom:1px solid #9aa6b3; pointer-events:none; }
+.rf-renglon::before{ content:'×'; position:absolute; left:0; bottom:.15rem; font-size:1.15rem; color:#9aa6b3; }
+.rf-guia{ position:absolute; left:0; right:0; bottom:20px; text-align:center; font-size:.82rem; color:var(--ink-3); pointer-events:none; }
+.rf-caja.lleno .rf-guia{ visibility:hidden; }
+.rf-fecha{ font-size:.86rem; color:var(--ink-2); margin:.6rem 0 1.3rem; }
+.rf-error{ background:#fdecec; border:1px solid #f2c2c2; color:#8a1f1f; border-radius:9px; padding:.6rem .8rem; font-size:.9rem; margin-bottom:1rem; }
+.rf-enviar{ width:100%; min-height:52px; font-size:1.05rem; font-weight:600; border-radius:10px; }
+.rf-enviar:disabled{ opacity:.45; }
+.rf-ya img{ display:block; max-width:100%; max-height:150px; margin:.4rem 0 .2rem; }
+.rf-ya .trazo{ border-bottom:1px solid #9aa6b3; padding:0 .5rem; }
+.rf-ya dl{ display:grid; grid-template-columns:auto 1fr; gap:.3rem 1rem; font-size:.9rem; margin:1.2rem 0; }
+.rf-ya dt{ color:var(--ink-2); font-weight:400; }
+.rf-ya dd{ margin:0; font-weight:500; }
+.rf-reenviar{ border-top:1px solid var(--line-2); padding-top:1.2rem; margin-top:1.2rem; }
+@media (max-width: 575px){
+    .rf-hoja{ padding:1.2rem 1rem 1.1rem; border-radius:10px; }
+    .rf h1{ font-size:1.45rem; }
+    .rf-decl{ font-size:1rem; padding:.85rem .9rem; }
+}
+</style>
+
+<div class="rf">
+    <a class="rf-volver" href="{% url 'gestion:reglamento_interno' %}?ver=firmas"><i class="bi bi-arrow-left" aria-hidden="true"></i>Planilla de firmas</a>
+
+    <div class="rf-hoja">
+        <div class="rf-quien">Reglamento Interno de Trabajo · {{ version|lower }}</div>
+        <h1>{{ f.nombre }}</h1>
+        {% if f.rol %}<div class="rf-rol">{{ f.rol }}</div>{% endif %}
+
+        {% if error %}<div class="rf-error" role="alert">{{ error }}</div>{% endif %}
+
+        {% if f.firma %}
+        {# ---------- Ya firmó: su firma y reenviar la copia ---------- #}
+        <div class="rf-ya">
+            <div class="trazo"><img src="{{ f.firma.url }}" alt="Firma de {{ f.nombre }}"></div>
+            <dl>
+                <dt>Fecha de la firma</dt><dd>{{ f.fecha_firma|date:"d/m/Y" }}</dd>
+                {% if f.firma_registrada_en %}<dt>Registrada</dt><dd>{{ f.firma_registrada_en|date:"d/m/Y H:i" }}{% if f.firma_registrada_por %} por {{ f.firma_registrada_por.get_full_name|default:f.firma_registrada_por.username }}{% endif %}</dd>{% endif %}
+                <dt>Copia</dt><dd>{% if f.copia_enviada_en %}Enviada a {{ f.correo }} el {{ f.copia_enviada_en|date:"d/m/Y H:i" }}{% else %}Aún no se ha enviado{% endif %}</dd>
+            </dl>
+            <a class="btn btn-outline-secondary btn-sm" href="{% url 'gestion:copia_reglamento_firmado' f.pk %}" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>Ver su copia firmada</a>
+            <form method="post" class="rf-reenviar">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="reenviar">
+                <div class="rf-campo">
+                    <label for="rf-correo">Enviar la copia a</label>
+                    <input type="email" id="rf-correo" name="correo" value="{{ correo }}" required autocomplete="off" inputmode="email" placeholder="correo@ejemplo.com">
+                </div>
+                <button class="btn btn-success rf-enviar">{% if f.copia_enviada_en %}Enviar la copia de nuevo{% else %}Enviar la copia{% endif %}</button>
+            </form>
+        </div>
+
+        {% else %}
+        {# ---------- Firmar ---------- #}
+        <p class="rf-decl">Yo, <b>{{ f.nombre }}</b>, {{ declaracion }}</p>
+
+        <form method="post" id="rf-form" novalidate>
+            {% csrf_token %}
+            <div class="rf-campo">
+                <label for="rf-correo">Correo del trabajador</label>
+                <input type="email" id="rf-correo" name="correo" value="{{ correo }}" autocomplete="off" inputmode="email" placeholder="correo@ejemplo.com">
+                <div class="ayuda">Ahí le llega su copia del reglamento con su firma.</div>
+            </div>
+
+            <div class="rf-firma-cab">
+                <span id="rf-firma-titulo">Firma con el dedo</span>
+                <button type="button" class="rf-borrar" id="rf-borrar" disabled>Borrar</button>
+            </div>
+            <div class="rf-caja" id="rf-caja">
+                <canvas id="rf-pad" role="img" aria-labelledby="rf-firma-titulo"></canvas>
+                <div class="rf-renglon" aria-hidden="true"></div>
+                <div class="rf-guia" aria-hidden="true">Firme sobre la línea</div>
+            </div>
+            <p class="rf-fecha">Fecha de la firma: {{ fecha|date:"d/m/Y" }}{% if not f.fecha_firma %} (hoy){% endif %}</p>
+
+            <input type="hidden" name="signature_data" id="rf-dato">
+            <button type="submit" class="btn btn-success rf-enviar" id="rf-enviar" disabled>Firmar y enviar copia</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+{% if not f.firma %}
+<script src="{% static 'js/signature_pad.umd.min.js' %}"></script>
+<script>
+(function () {
+    var canvas = document.getElementById('rf-pad');
+    var caja = document.getElementById('rf-caja');
+    var borrar = document.getElementById('rf-borrar');
+    var enviar = document.getElementById('rf-enviar');
+    var form = document.getElementById('rf-form');
+    var pad = new SignaturePad(canvas, { backgroundColor: 'rgba(0,0,0,0)', penColor: '#14213d', minWidth: 1, maxWidth: 2.6 });
+
+    function estado() {
+        var vacio = pad.isEmpty();
+        caja.classList.toggle('lleno', !vacio);
+        borrar.disabled = vacio;
+        enviar.disabled = vacio;
+    }
+    // Al girar el teléfono el recuadro cambia de ancho: se conserva lo ya firmado.
+    var ancho = 0;
+    function medir() {
+        if (canvas.offsetWidth === ancho) return;
+        ancho = canvas.offsetWidth;
+        var trazos = pad.toData();
+        var r = Math.max(window.devicePixelRatio || 1, 1);
+        canvas.width = canvas.offsetWidth * r;
+        canvas.height = canvas.offsetHeight * r;
+        canvas.getContext('2d').scale(r, r);
+        pad.fromData(trazos);
+        estado();
+    }
+    window.addEventListener('resize', medir);
+    medir();
+    pad.addEventListener('endStroke', estado);
+    borrar.addEventListener('click', function () { pad.clear(); estado(); });
+
+    form.addEventListener('submit', function (e) {
+        if (pad.isEmpty() || enviar.dataset.enviando) { e.preventDefault(); return; }
+        document.getElementById('rf-dato').value = pad.toDataURL('image/png');
+        enviar.dataset.enviando = '1';
+        enviar.disabled = true;
+        enviar.textContent = 'Guardando y enviando…';
+    });
+    window.addEventListener('pageshow', function (e) {
+        if (e.persisted) { delete enviar.dataset.enviando; enviar.textContent = 'Firmar y enviar copia'; estado(); }
+    });
+})();
+</script>
+{% endif %}
+{% endblock %}

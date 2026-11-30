@@ -1,0 +1,59 @@
+<!doctype html>
+{% comment %}
+Hoja final de la copia personal del Reglamento Interno (dic-2026). Se pega al
+final del PDF original: lleva SOLO la firma de esta persona.
+{% endcomment %}
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<style>
+@page { size: Letter; margin: 2.4cm 2.4cm 2.2cm; }
+body { font-family: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif; color: #1b2632; font-size: 10.5pt; line-height: 1.5; }
+.cab { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #c9d2dc; padding-bottom: 12pt; }
+.cab img { height: 38pt; }
+.cab .emp { text-align: right; font-size: 8.5pt; color: #4c5a68; }
+.cab .emp b { display: block; font-size: 10pt; color: #1b2632; }
+h1 { font-family: 'IBM Plex Serif', Georgia, 'Times New Roman', serif; font-weight: 500; font-size: 20pt; line-height: 1.2; margin: 34pt 0 4pt; }
+.sub { color: #4c5a68; font-size: 10pt; margin: 0 0 26pt; }
+.decl { font-family: 'IBM Plex Serif', Georgia, 'Times New Roman', serif; font-size: 12pt; line-height: 1.7; margin: 0 0 30pt; }
+.datos { width: 100%; border-collapse: collapse; margin-bottom: 40pt; }
+.datos td { padding: 6pt 0; border-bottom: 1px solid #e3e8ee; vertical-align: top; }
+.datos td:first-child { color: #4c5a68; width: 36%; }
+.datos td:last-child { font-weight: 600; }
+.firma { width: 62%; }
+.firma .trazo { height: 92pt; display: flex; align-items: flex-end; border-bottom: 1px solid #1b2632; }
+.firma .trazo img { max-height: 88pt; max-width: 100%; }
+.firma .nom { font-weight: 600; margin-top: 5pt; }
+.firma .rol { color: #4c5a68; font-size: 9.5pt; }
+.pie { position: absolute; bottom: 0; left: 0; right: 0; font-size: 8pt; color: #66727f; border-top: 1px solid #e3e8ee; padding-top: 8pt; line-height: 1.45; }
+</style>
+</head>
+<body>
+<div class="cab">
+    {% if logo_b64 %}<img src="{{ logo_b64 }}" alt="SOLMED">{% else %}<span></span>{% endif %}
+    <div class="emp"><b>SOLMED S.A.S.</b>Reglamento Interno de Trabajo · versión de {{ version|lower }}</div>
+</div>
+
+<h1>Constancia de recibo y firma</h1>
+<p class="sub">Copia personal de {{ f.nombre }}</p>
+
+<p class="decl">Yo, <b>{{ f.nombre }}</b>, {{ declaracion }}</p>
+
+<table class="datos">
+    <tr><td>Trabajador</td><td>{{ f.nombre }}</td></tr>
+    {% if f.rol %}<tr><td>Cargo</td><td>{{ f.rol }}</td></tr>{% endif %}
+    <tr><td>Fecha de la firma</td><td>{{ f.fecha_firma|date:"j" }} de {{ f.fecha_firma|date:"F"|lower }} de {{ f.fecha_firma|date:"Y" }}</td></tr>
+</table>
+
+<div class="firma">
+    <div class="trazo"><img src="{{ firma_b64 }}" alt="Firma"></div>
+    <div class="nom">{{ f.nombre }}</div>
+    {% if f.rol %}<div class="rol">{{ f.rol }}</div>{% endif %}
+</div>
+
+<div class="pie">
+    Firma recogida en el sistema de gestión de SOLMED S.A.S.{% if registrada %} el {{ registrada|date:"d/m/Y \a \l\a\s H:i" }}{% endif %}{% if registrada_por %}, registrada por {{ registrada_por }}{% endif %}.
+    Este documento es la copia personal del trabajador y lleva únicamente su firma.
+</div>
+</body>
+</html>

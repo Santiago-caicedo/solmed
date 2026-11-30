@@ -13124,8 +13124,9 @@ class AccesosDeAsesorTests(BaseCRM):
 class ReglamentoInternoTests(BaseCRM):
     """
     Nov-2026 (Santiago): el Reglamento Interno de Trabajo para leer dentro del
-    sistema y la planilla con la fecha en que firmó cada trabajador. La firma
-    queda vacía de momento. Lo ve quien entra a Personal.
+    sistema y la planilla con la fecha en que firmó cada trabajador. Dic-2026:
+    la firma se recoge con el dedo y al trabajador le llega su copia. Lo ve
+    quien entra a Personal.
     """
 
     def setUp(self):
@@ -13156,14 +13157,13 @@ class ReglamentoInternoTests(BaseCRM):
         self.assertEqual((anuar.rol, anuar.fecha_firma), ('Ayudantes', datetime.date(2026, 10, 4)))
         self.entrar(self.admin)
         pagina = self.client.get(self.url, {'ver': 'firmas'})
-        self.assertEqual(pagina.context['resumen'], {'total': 23, 'firmaron': 22, 'pendientes': 1, 'pct': 96})
+        self.assertEqual(pagina.context['resumen'], {'total': 23, 'firmaron': 22, 'pendientes': 1, 'pct': 96, 'con_firma': 0})
         self.assertContains(pagina, '04/10/2026')
         self.assertContains(pagina, 'Jose Leonidas Hoyos Martinez')
         self.assertContains(pagina, 'Incapacitado: aún no lo firma')
-        # Nov-2026: en cada fila sin firma, el botón verde; por ahora solo abre el aviso.
-        self.assertContains(pagina, 'Registrar firma</button>', count=23)
-        self.assertContains(pagina, 'La firma aún no está disponible')
-        self.assertNotContains(pagina, 'class="ri-renglon"')
+        # En cada fila sin firma, el botón verde que abre la hoja para firmar.
+        self.assertContains(pagina, 'Registrar firma</a>', count=23)
+        self.assertContains(pagina, reverse('gestion:firmar_reglamento', args=[anuar.pk]))
         self.assertNotContains(pagina, 'alt="Firma de')
 
     def test_poner_la_fecha_al_que_faltaba(self):
@@ -13184,6 +13184,67 @@ class ReglamentoInternoTests(BaseCRM):
         jose.refresh_from_db()
         self.assertIsNone(jose.fecha_firma)
 
+    def test_firma_con_el_dedo_y_le_llega_su_copia_con_solo_su_firma(self):
+        from django.core import mail
+        from pypdf import PdfReader
+        from .models import FirmaReglamento
+        from .reglamento import PDF
+        anuar = FirmaReglamento.objects.get(nombre__startswith='Anuar')
+        jose = FirmaReglamento.objects.get(fecha_firma__isnull=True)
+        url = reverse('gestion:firmar_reglamento', args=[anuar.pk])
+        self.entrar(self.admin)
+        hoja = self.client.get(url)
+        self.assertContains(hoja, 'Firma con el dedo')
+        self.assertContains(hoja, 'declaro que recibí, leí y conozco')
+        # Sin firma o con un correo malo no se guarda nada.
+        self.assertEqual(self.client.post(url, {'correo': 'anuar@ejemplo.com', 'signature_data': 'basura'}).status_code, 400)
+        self.assertEqual(self.client.post(url, {'correo': 'no-es-correo', 'signature_data': firma_data_uri()}).status_code, 400)
+        anuar.refresh_from_db()
+        self.assertFalse(anuar.firma)
+        self.assertEqual(len(mail.outbox), 0)
+
+        r = self.client.post(url, {'correo': 'anuar@ejemplo.com', 'signature_data': firma_data_uri()}, follow=True)
+        anuar.refresh_from_db()
+        self.assertTrue(anuar.firma)
+        self.assertEqual(anuar.fecha_firma, datetime.date(2026, 10, 4), "la fecha de la planilla en papel se conserva")
+        self.assertEqual((anuar.firma_registrada_por, anuar.correo), (self.admin, 'anuar@ejemplo.com'))
+        self.assertIsNotNone(anuar.copia_enviada_en)
+        self.assertContains(r, 'su copia se envió a anuar@ejemplo.com')
+        self.assertContains(r, 'alt="Firma de Anuar')
+        self.assertEqual(r.context['resumen']['con_firma'], 1)
+        # Le llega al correo SU copia: el reglamento completo + una hoja con su firma.
+        self.assertEqual(len(mail.outbox), 1)
+        correo = mail.outbox[0]
+        self.assertEqual(correo.to, ['anuar@ejemplo.com'])
+        nombre, contenido, tipo = correo.attachments[0]
+        self.assertEqual(tipo, 'application/pdf')
+        self.assertIn('Anuar David Ruiz Velasquez', nombre)
+        copia = PdfReader(io.BytesIO(contenido))
+        self.assertEqual(len(copia.pages), len(PdfReader(PDF).pages) + 1)
+        ultima = copia.pages[-1].extract_text()
+        self.assertIn('Anuar David Ruiz Velasquez', ultima)
+        self.assertNotIn('Jose Leonidas', ultima)
+        self.assertEqual(len(copia.pages[-1].images), 1 + 1, "el logo y una sola firma")
+
+        # Una segunda firma no pisa la primera.
+        self.client.post(url, {'correo': 'otro@ejemplo.com', 'signature_data': firma_data_uri()})
+        anuar.refresh_from_db()
+        self.assertEqual(anuar.correo, 'anuar@ejemplo.com')
+        # Reenviar a un correo corregido.
+        self.client.post(url, {'accion': 'reenviar', 'correo': 'anuar.ruiz@ejemplo.com'})
+        self.assertEqual(mail.outbox[-1].to, ['anuar.ruiz@ejemplo.com'])
+        # La copia también se ve desde la planilla.
+        pdf = self.client.get(reverse('gestion:copia_reglamento_firmado', args=[anuar.pk]))
+        self.assertEqual((pdf.status_code, pdf['Content-Type']), (200, 'application/pdf'))
+        self.assertEqual(self.client.get(reverse('gestion:copia_reglamento_firmado', args=[jose.pk])).status_code, 404)
+
+        # Quien no tenía fecha firma hoy; sin correo, queda la firma y no se envía nada.
+        enviados = len(mail.outbox)
+        self.client.post(reverse('gestion:firmar_reglamento', args=[jose.pk]), {'correo': '', 'signature_data': firma_data_uri()})
+        jose.refresh_from_db()
+        self.assertEqual((bool(jose.firma), jose.fecha_firma, jose.nota), (True, timezone.localdate(), ''))
+        self.assertEqual(len(mail.outbox), enviados)
+
     def test_quien_no_entra_a_personal_no_lo_ve(self):
         self.entrar(self.conductor)
         self.assertEqual(self.client.get(self.url).status_code, 403)
@@ -13191,4 +13252,7 @@ class ReglamentoInternoTests(BaseCRM):
         from .models import FirmaReglamento
         jose = FirmaReglamento.objects.get(fecha_firma__isnull=True)
         self.assertEqual(self.client.post(self.url, {'firma': jose.pk, 'fecha': '2026-11-01'}).status_code, 403)
+        firmar = reverse('gestion:firmar_reglamento', args=[jose.pk])
+        self.assertEqual(self.client.get(firmar).status_code, 403)
+        self.assertEqual(self.client.post(firmar, {'signature_data': firma_data_uri()}).status_code, 403)
 

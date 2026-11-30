@@ -3722,9 +3722,9 @@ class Gasto(models.Model):
 class FirmaReglamento(models.Model):
     """
     La constancia de que un trabajador firmó el Reglamento Interno de Trabajo
-    (nov-2026, Santiago; Talento humano › Reglamento interno). De momento solo
-    se registra la FECHA: la firma en sí (`firma`) queda vacía hasta que se
-    decida cómo recogerla. El nombre y el rol se guardan como texto porque la
+    (nov-2026, Santiago; Talento humano › Reglamento interno). La planilla en
+    papel dejó la FECHA; la firma (`firma`) se recoge después en el sistema,
+    con el dedo, y el trabajador recibe su copia firmada por correo. El nombre y el rol se guardan como texto porque la
     planilla viene de la empresa y no todos tienen cuenta; `persona` enlaza
     con su ficha cuando el nombre coincide.
     """
@@ -3736,6 +3736,13 @@ class FirmaReglamento(models.Model):
     nota = models.CharField(max_length=200, blank=True, verbose_name="Nota",
                             help_text="Por qué no ha firmado, si aplica.")
     firma = models.ImageField(upload_to='reglamento/firmas/', null=True, blank=True, verbose_name="Firma")
+    # Dic-2026: la firma se recoge con el dedo en el celular de la administradora
+    # y al trabajador le llega al correo su copia del reglamento con SU firma.
+    firma_registrada_en = models.DateTimeField(null=True, blank=True, verbose_name="Firma registrada el")
+    firma_registrada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+                                             blank=True, related_name='+', verbose_name="Firma registrada por")
+    correo = models.EmailField(blank=True, verbose_name="Correo de la copia")
+    copia_enviada_en = models.DateTimeField(null=True, blank=True, verbose_name="Copia enviada el")
     creado_en = models.DateTimeField(auto_now_add=True)
 
     class Meta:
