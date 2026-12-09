@@ -991,6 +991,18 @@ def _sincronizar_orden_desde_programacion(programacion, orden):
     # Los puntos con registro fotográfico también se reflejan.
     orden.puntos_registro.set(programacion.puntos_registro.all())
 
+    # La cantidad de transporte corregida aquí también llega al acta que ya
+    # existe, igual que al conciliar (caso real, dic-2026, orden 22414: se
+    # concilió con 19660, se corrigió a 15660 editando la orden y el PDF del
+    # acta siguió diciendo 19660). Con el campo vacío el acta no se toca.
+    cantidad = (programacion.transporte_cantidad or '').strip()
+    if cantidad:
+        cambiadas = (Manifiesto.objects.filter(recorrido__orden=orden)
+                     .exclude(transporte_cantidad=cantidad)
+                     .update(transporte_cantidad=cantidad))
+        if cambiadas:
+            avisos.append(f"La cantidad de transporte ({cantidad}) también quedó en el acta de servicio.")
+
     cuadrilla = programacion.cuadrillas.first()
     recorrido = orden.recorridos.first()
     if cuadrilla is None or recorrido is None:

@@ -2789,6 +2789,34 @@ class OrdenHistoricaTests(BaseCRM):
         orden.refresh_from_db()
         self.assertEqual(orden.estado_conciliacion, 'PENDIENTE', "su estado lo maneja Conciliar")
 
+    def test_corregir_la_cantidad_editando_la_orden_tambien_cambia_el_acta(self):
+        """Orden 22414 (dic-2026): conciliada con 19660, corregida a 15660; el acta seguía en 19660."""
+        conductor = self.persona('cond_q', 'Conductores', 'Luz', 'Mora')
+        self.con_ss(conductor)
+        camion = self.vehiculo(placa='NRM002')
+        programacion = self.programacion(cliente=self.cli, conductor=conductor, vehiculo=camion)
+        orden = programacion.convertir_en_orden(self.asesor)
+        acta = Manifiesto.objects.create(recorrido=orden.recorridos.first(), estado_firma='FIRMADO')
+        orden.conciliar_transporte('19660')
+        datos = {
+            'fecha': programacion.fecha.isoformat(), 'cliente': self.cli.pk,
+            'requiere_disposicion_final': 'NO',
+            'destino_sin_disposicion': Dispositor.objects.get(
+                nombre=Dispositor.SIN_DISPOSICION).pk,
+            'cuadrilla-conductor': conductor.pk, 'cuadrilla-vehiculo': camion.pk}
+
+        self.client.post(reverse('gestion:actualizar_orden', args=[orden.pk]),
+                         dict(datos, transporte_cantidad='15660'))
+        programacion.refresh_from_db()
+        acta.refresh_from_db()
+        self.assertEqual(programacion.transporte_cantidad, '15660')
+        self.assertEqual(acta.transporte_cantidad, '15660')
+
+        # Guardar la orden con el campo vacío no le borra la cantidad al acta.
+        self.client.post(reverse('gestion:actualizar_orden', args=[orden.pk]), datos)
+        acta.refresh_from_db()
+        self.assertEqual(acta.transporte_cantidad, '15660')
+
     def test_reeditar_la_historica_conserva_su_programacion(self):
         """La segunda edición no crea otra programación: reutiliza la suya."""
         orden = self._historica()
