@@ -6700,28 +6700,47 @@ def _horas_trabajadas(inicio, fin, servicios, asignaciones, novedades, hoy):
     - Un registro descontado por completo no cuenta ni sirve de puente.
     - Al registro que se cruza con otro se le anota («cruce») para que la
       oficina lo vea y no lo descuente a mano.
+
+    Reglas (dic-2026, conciliación de octubre de William con el Excel de la
+    empresa):
+    - Un solo ALMUERZO por día: si dos registros del mismo día traen un
+      descuento cuyo motivo dice «almuerzo», solo resta el primero (caso real,
+      07-oct: bodega y servicio, cada uno con su hora de almuerzo).
+    - Una AUSENCIA con horas (una novedad que no suma, como un permiso de
+      13:08 a 16:38) le quita ese tiempo al trabajo con el que se cruza (caso
+      real, 22-oct: un mantenimiento de 07:26 a 17:25 tapaba el permiso).
+    Las dos cosas se anotan en el registro, junto al cruce.
     """
     registros = []
     for s in servicios:
         registros.append({'fecha': s['recorrido'].fecha_recorrido, 'minutos': s['minutos'],
                           'desde': s['desde'], 'lista': 'servicios',
-                          'descuento': s.get('descuento_min') or 0, 'origen': s})
+                          'descuento': s.get('descuento_min') or 0, 'origen': s,
+                          'descuentos': ([(s['descuento_min'], s.get('descuento_motivo') or '')]
+                                         if s.get('descuento_min') else [])})
     for a in asignaciones:
         if a.suma_horas and a.plan.fecha <= hoy:
             registros.append({'fecha': a.plan.fecha, 'minutos': a.minutos, 'desde': a.hora,
                               'lista': 'actividades',
-                              'descuento': getattr(a, 'descuento_min', 0) or 0, 'origen': a})
+                              'descuento': getattr(a, 'descuento_min', 0) or 0, 'origen': a,
+                              'descuentos': [(d.minutos, d.motivo) for d in a.descuentos.all()]})
+    ausencias = []      # (inicio, fin, nombre) en minutos desde el primer día del periodo
     for f in novedades:
         n = f['novedad']
-        if not n.es_trabajo:
-            continue
         minutos = _minutos_entre(n.hora, n.hora_fin)
         for i in range(f['dias_en_rango']):
             dia = f['desde'] + datetime.timedelta(days=i)
-            if dia <= hoy:
+            if dia > hoy:
+                continue
+            if n.es_trabajo:
                 registros.append({'fecha': dia, 'minutos': minutos, 'desde': n.hora,
                                   'lista': 'interno',
-                                  'descuento': f.get('descuento_min') or 0, 'origen': f})
+                                  'descuento': f.get('descuento_min') or 0, 'origen': f,
+                                  'descuentos': [(d.minutos, d.motivo) for d in n.descuentos.all()]})
+            elif minutos:
+                desde = (dia - inicio).days * 24 * 60 + n.hora.hour * 60 + n.hora.minute
+                ausencias.append((desde, desde + minutos, n.get_tipo_display()))
+    ausencias.sort()
 
     tramos, sin_hora = [], 0
     for r in registros:
@@ -6742,24 +6761,51 @@ def _horas_trabajadas(inicio, fin, servicios, asignaciones, novedades, hoy):
     por_lista = {'servicios': 0, 'actividades': 0, 'interno': 0}
     por_dia, por_mes, dias = {}, {}, set()
     fin_tramo = fecha_tramo = None
+    almorzo = set()     # días en que ya se descontó un almuerzo
     for r in sorted(tramos, key=lambda r: (r['ini'], -r['fin'])):
         if fin_tramo is None or r['ini'] > fin_tramo:
             fecha_tramo, fin_tramo = r['fecha'], r['fin']
+            nuevo_desde = r['ini']
             aporte = r['minutos']
             dias.add(fecha_tramo)
             por_dia.setdefault(fecha_tramo, 0)
         else:
+            nuevo_desde = max(fin_tramo, r['ini'])
             aporte = max(r['fin'] - fin_tramo, 0)
             fin_tramo = max(fin_tramo, r['fin'])
-        neto = aporte - min(r['descuento'], aporte)
+        notas = []
+        cruzado = r['minutos'] - aporte
+        if cruzado >= CRUCE_MINIMO_MIN:
+            notas.append(f"Se cruza {_texto_horas(cruzado)} con otro registro: cuenta una sola vez")
+        # Ausencias con horas: lo que este registro aportaba y cae dentro de
+        # un permiso no se trabajó.
+        cubierto = nuevo_desde
+        for a_ini, a_fin, nombre in ausencias:
+            ausente = min(a_fin, r['fin']) - max(a_ini, cubierto)
+            if aporte and ausente > 0:
+                aporte -= ausente
+                cubierto = min(a_fin, r['fin'])
+                notas.append(f"Se cruza {_texto_horas(ausente)} con «{nombre}»: ese tiempo no cuenta")
+        # Un solo almuerzo por día.
+        descuento, repetido = 0, False
+        for minutos_d, motivo in r['descuentos']:
+            if 'almuerzo' in (motivo or '').casefold():
+                if r['fecha'] in almorzo:
+                    repetido = True
+                    continue
+                if aporte:
+                    almorzo.add(r['fecha'])
+            descuento += minutos_d
+        if repetido:
+            notas.append("El almuerzo de ese día ya se descontó en otro registro: aquí no se resta")
+        neto = aporte - min(descuento, aporte)
         total += neto
         por_lista[r['lista']] += neto
         por_dia[fecha_tramo] += neto
         clave = (fecha_tramo.year, fecha_tramo.month)
         por_mes[clave] = por_mes.get(clave, 0) + neto
-        cruzado = r['minutos'] - aporte
-        if cruzado >= CRUCE_MINIMO_MIN:
-            texto = f"Se cruza {_texto_horas(cruzado)} con otro registro: cuenta una sola vez"
+        if notas:
+            texto = '. '.join(notas)
             if isinstance(r['origen'], dict):
                 r['origen']['cruce'] = texto
             else:
@@ -6847,6 +6893,7 @@ def _datos_centro_control(persona, inicio, fin):
             'desde': desde,
             'minutos': minutos,
             'descuento_min': descuento,
+            'descuento_motivo': motivo if descuento else '',
             'descuento': f"−{_texto_horas(descuento)} · {motivo}" if descuento else '',
             'duracion': _texto_horas(neto),
         })

@@ -7303,6 +7303,61 @@ class CentroControlHorasTrabajadasTests(BaseCRM):
         horas = self.horas().context['horas']
         self.assertEqual((horas['total'], horas['servicios'], horas['actividades']), ('5 h', '5 h', '0 h'))
 
+    def test_un_solo_almuerzo_por_dia(self):
+        """
+        Caso real (William, 07-oct-2026): disposición de 07:01 a 13:07, bodega
+        de 13:08 a 14:49 con almuerzo y servicio de 14:50 a 23:42 con otro
+        almuerzo. El día lleva UN almuerzo: 16 h 39 min menos 1 h.
+        """
+        from planes.models import DescuentoHoras
+        self.actividad(datetime.time(7, 1), datetime.time(13, 7), tipo='DISPOSICION_FINAL')
+        bodega = self.Novedad.objects.create(
+            persona=self.conductor, tipo='TRABAJO_BODEGA', suma_horas=True, fecha_inicio=self.dia,
+            hora=datetime.time(13, 8), hora_fin=datetime.time(14, 49))
+        DescuentoHoras.objects.create(novedad=bodega, minutos=60, motivo='ALMUERZO')
+        self.acta(datetime.time(14, 50), datetime.time(23, 42))
+        self.recorrido.descuento_conductor_min = 60
+        self.recorrido.descuento_conductor_motivo = 'Hora de almuerzo'
+        self.recorrido.save()
+        respuesta = self.horas()
+        horas = respuesta.context['horas']
+        self.assertEqual(horas['total'], '15 h 39 min', "antes restaba dos almuerzos: 14 h 39 min")
+        self.assertEqual((horas['actividades'], horas['interno'], horas['servicios']),
+                         ('6 h 06 min', '41 min', '8 h 52 min'))
+        self.assertEqual(respuesta.context['servicios'][0]['cruce'],
+                         'El almuerzo de ese día ya se descontó en otro registro: aquí no se resta')
+        self.assertContains(respuesta, 'ya se descontó en otro registro')
+        # Otro descuento que no es almuerzo sí resta.
+        self.recorrido.descuento_conductor_motivo = 'Pausa en el taller'
+        self.recorrido.save()
+        self.assertEqual(self.horas().context['horas']['total'], '14 h 39 min')
+
+    def test_un_permiso_con_horas_le_quita_ese_tiempo_al_trabajo(self):
+        """
+        Caso real (William, 22-oct-2026): mantenimiento de 07:26 a 17:25 con
+        almuerzo y permiso al banco de 13:08 a 16:38. El permiso no se
+        trabajó: 9 h 59 min − 3 h 30 min − 1 h.
+        """
+        from planes.models import DescuentoHoras
+        taller = self.actividad(datetime.time(7, 26), datetime.time(17, 25))
+        self.descuento(taller, 60, 'ALMUERZO')
+        permiso = self.Novedad.objects.create(
+            persona=self.conductor, tipo='PERMISO_PERSONAL', fecha_inicio=self.dia,
+            hora=datetime.time(13, 8), hora_fin=datetime.time(16, 38))
+        respuesta = self.horas()
+        horas = respuesta.context['horas']
+        self.assertEqual(horas['total'], '5 h 29 min', "antes contaba 8 h 59 min")
+        self.assertEqual(sum(horas['por_dia'].values()), horas['minutos'])
+        self.assertEqual(respuesta.context['asignaciones'][0].cruce,
+                         'Se cruza 3 h 30 min con «Permiso personal»: ese tiempo no cuenta')
+        # Como lo registró la oficina (el permiso con su descuento «BANCO») da lo mismo.
+        DescuentoHoras.objects.create(novedad=permiso, minutos=210, motivo='BANCO')
+        self.assertEqual(self.horas().context['horas']['total'], '5 h 29 min')
+        # Un permiso por fuera del trabajo no quita nada.
+        permiso.hora, permiso.hora_fin = datetime.time(18, 0), datetime.time(19, 0)
+        permiso.save()
+        self.assertEqual(self.horas().context['horas']['total'], '8 h 59 min')
+
     def test_el_desglose_siempre_suma_el_total(self):
         self.acta(datetime.time(7, 42), datetime.time(14, 47))
         self.actividad(datetime.time(11, 42), datetime.time(12, 16))      # dentro del servicio

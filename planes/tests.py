@@ -1355,7 +1355,7 @@ class ActividadesYNovedadesCreadasTests(BasePlan):
         self.assertContains(respuesta, 'escribe la hora de inicio y la final')
         self.assertFalse(Novedad.objects.exists())
         # Sin la casilla, las horas son solo informativas y sí se guarda.
-        self.client.post(self.url, {**base, 'tipo': 'CALAMIDAD', 'hora': '08:00', 'hora_fin': '12:00'})
+        self.client.post(self.url, {**base, 'tipo': 'CALAMIDAD', 'hora': '13:00', 'hora_fin': '15:00'})
         calamidad = Novedad.objects.get()
         self.assertFalse(calamidad.suma_horas)
         # Con la casilla y las dos horas, suma.
