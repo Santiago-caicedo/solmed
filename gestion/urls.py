@@ -2,7 +2,7 @@
 from django.urls import path
 from django.views.generic import RedirectView
 
-from . import aprobacion, cotizaciones, gastos, gerencia, reglamento, views, visitas
+from . import aprobacion, cotizaciones, especiales, gastos, gerencia, reglamento, views, visitas
 
 app_name = 'gestion'
 
@@ -124,6 +124,11 @@ urlpatterns = [
     # Van ANTES que 'proveedores/<int:pk>/' solo por orden de lectura: el
     # segmento 'generales' no choca con el <int:pk> de los dispositores.
     path('proveedores/generales/', views.ListaProveedoresView.as_view(), name='lista_proveedores'),
+    # Contratistas que prestan servicios por SOLMED (programación especial).
+    path('proveedores/contratistas/', especiales.ListaContratistasView.as_view(), name='lista_contratistas'),
+    path('proveedores/contratistas/nuevo/', especiales.CrearContratistaView.as_view(), name='crear_contratista'),
+    path('proveedores/contratistas/<int:pk>/editar/', especiales.ActualizarContratistaView.as_view(), name='actualizar_contratista'),
+    path('proveedores/contratistas/<int:pk>/eliminar/', especiales.EliminarContratistaView.as_view(), name='eliminar_contratista'),
     path('proveedores/generales/nuevo/', views.CrearProveedorView.as_view(), name='crear_proveedor'),
     path('proveedores/generales/<int:pk>/', views.FichaProveedorView.as_view(), name='ficha_proveedor'),
     path('proveedores/generales/<int:pk>/editar/', views.ActualizarProveedorView.as_view(), name='actualizar_proveedor'),
@@ -176,6 +181,12 @@ urlpatterns = [
     # --- Módulo de Programación (paso previo a la orden) ---
     path('programaciones/', views.ListaProgramacionesView.as_view(), name='lista_programaciones'),
     path('programaciones/nueva/', views.CrearProgramacionView.as_view(), name='crear_programacion'),
+    # Programación especial (dic-2026): el servicio lo presta un contratista.
+    # La ficha y la edición van por el número de la orden.
+    path('programaciones/especiales/', especiales.ListaProgramacionesEspecialesView.as_view(), name='lista_especiales'),
+    path('programaciones/especiales/nueva/', especiales.CrearProgramacionEspecialView.as_view(), name='crear_especial'),
+    path('programaciones/especiales/<int:pk>/', especiales.DetalleProgramacionEspecialView.as_view(), name='detalle_especial'),
+    path('programaciones/especiales/<int:pk>/editar/', especiales.EditarProgramacionEspecialView.as_view(), name='editar_especial'),
     # Tablero: el tiempo laborado de cada persona en el mes, semanal vs. dominical (oct-2026).
     path('tablero/tiempo-laborado/', views.TiempoLaboradoView.as_view(), name='tiempo_laborado'),
     path('programaciones/<int:pk>/editar/', views.ActualizarProgramacionView.as_view(), name='actualizar_programacion'),

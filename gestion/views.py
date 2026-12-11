@@ -37,6 +37,7 @@ from django.db.models import Q
 from .roles import CONDUCTOR_AYUDANTE, GRUPOS_AYUDANTE, GRUPOS_BASCULA, GRUPOS_CONDUCTOR, GRUPOS_DISPOSICION_FINAL, GRUPOS_PESV, es_de
 from .formatos import formato_de as _formato_de_cliente, pide_detalle_d1
 from . import aprobacion
+from .models import ProgramacionEspecial, fecha_servicio_expr
 from .models import ADJUNTOS_FACTURA, CURSOS_EXIGIBLES, DocumentoPersonal, EncuestaConductor, FotoAyudante, FotoPreoperacional, ItemPreoperacional, Manifiesto, OrdenServicio, Pago, PerfilPersona, Preoperacional, Programacion, ProgramacionCuadrilla, Recorrido, Sede, cursos_faltantes_ayudante, _recalcular_estado_orden
 from .preoperacional import nombre_tipo
 from .cartera import clientes_de, puede_ver_cliente, solo_cartera, tiene_cartera
@@ -580,6 +581,13 @@ def _pendientes_orden(orden):
     lista de órdenes como guía de lo que hay que perseguir.
     """
     faltan = []
+    if getattr(orden, 'programacion_especial', None) is not None:
+        # La presta un contratista: solo falta su soporte y marcarla realizada.
+        if not orden.documentos.exists():
+            faltan.append({'etiqueta': 'Soporte del contratista', 'icono': 'bi-paperclip'})
+        if orden.estado_orden == 'PROGRAMADA':
+            faltan.append({'etiqueta': 'Marcarla como realizada', 'icono': 'bi-check2-circle'})
+        return faltan
     recorridos = list(orden.recorridos.all())
     actas = [getattr(r, 'manifiesto', None) for r in recorridos]
     actas = [a for a in actas if a is not None]
@@ -674,7 +682,7 @@ def _filas_servicios_realizados(get):
     """
     from django.db.models import Prefetch
     ordenes = (OrdenServicio.objects
-               .annotate(fecha_servicio=Min('recorridos__fecha_recorrido'))
+               .annotate(fecha_servicio=fecha_servicio_expr())
                .filter(Q(estado_orden='FINALIZADA') | Q(recorridos__estado='COMPLETADO'))
                .exclude(estado_orden='CANCELADA')
                .select_related('cliente', 'programacion_origen')
@@ -810,9 +818,10 @@ class ListaOrdenesView(AsesorRequiredMixin, PaginadoMixin, ListView):
     def get_queryset(self):
         # La fecha que se lista es la de REALIZACIÓN del servicio (la del
         # recorrido), no la de creación de la orden en el sistema.
+        # La especial (contratista) no tiene recorrido: va con la de su programación.
         queryset = super().get_queryset().annotate(
-            fecha_servicio=Min('recorridos__fecha_recorrido')
-        ).select_related('cliente').prefetch_related(
+            fecha_servicio=fecha_servicio_expr()
+        ).select_related('cliente', 'programacion_especial__contratista').prefetch_related(
             'recorridos__manifiesto', 'recorridos__encuesta_conductor',
             # «Qué falta» mira las fotos por sede sin una consulta por orden.
             'fotos_registro', 'puntos_registro',
@@ -1096,6 +1105,12 @@ class ActualizarOrdenView(AsesorRequiredMixin, View):
         _contexto_programacion(contexto, self.request.user)
         return contexto
 
+    def dispatch(self, request, *args, **kwargs):
+        # La de contratista se corrige en su propio formulario (programación especial).
+        if ProgramacionEspecial.objects.filter(orden_id=kwargs.get('pk')).exists():
+            return redirect('gestion:editar_especial', pk=kwargs['pk'])
+        return super().dispatch(request, *args, **kwargs)
+
     def get(self, request, pk):
         orden = get_object_or_404(solo_cartera(OrdenServicio.objects.all(), request.user), pk=pk)
         programacion = self._programacion(orden)
@@ -1227,7 +1242,7 @@ class FichaClienteView(AsesorRequiredMixin, PaginadoMixin, ListView):
         """Todas las órdenes del cliente, con la fecha del servicio anotada."""
         return (OrdenServicio.objects
                 .filter(cliente=self.get_cliente())
-                .annotate(fecha_servicio=Min('recorridos__fecha_recorrido')))
+                .annotate(fecha_servicio=fecha_servicio_expr()))
 
     def get_queryset(self):
         qs = self._ordenes_del_cliente().prefetch_related(
@@ -3223,6 +3238,13 @@ class OrdenServicioDetailView(AsesorRequiredMixin, DetailView):
     model = OrdenServicio
     template_name = 'gestion/ordenservicio_detail.html'
     context_object_name = 'orden'
+
+    def get(self, request, *args, **kwargs):
+        # La orden de un contratista tiene su propia ficha: este expediente
+        # está hecho para recorridos, actas y fotos que ella no tiene.
+        if ProgramacionEspecial.objects.filter(orden_id=kwargs.get('pk')).exists():
+            return redirect('gestion:detalle_especial', pk=kwargs['pk'])
+        return super().get(request, *args, **kwargs)
 
     def get_queryset(self):
         # Precargamos personal y sus documentos (se usan varias veces en la plantilla).
@@ -9271,10 +9293,12 @@ def _ordenes_para_facturar(cliente, factura=None):
     from django.db.models import Min
     qs = (OrdenServicio.objects.filter(cliente=cliente)
           .exclude(estado_orden='CANCELADA')
-          .select_related('programacion_origen__sede_cliente', 'programacion_origen__tercero')
+          .select_related('programacion_origen__sede_cliente', 'programacion_origen__tercero',
+                          'programacion_especial__contratista',
+                          'programacion_especial__sede_cliente')
           .prefetch_related('recorridos__vehiculo', 'recorridos__manifiesto',
                             'lineas_factura__factura', 'lineas_factura__conceptos')
-          .annotate(servicio=Min('recorridos__fecha_recorrido'))
+          .annotate(servicio=fecha_servicio_expr())
           .order_by('numero_orden'))
     # Los conceptos que salieron en PDF aparte, por orden: vuelven al
     # formulario del global con su casilla marcada y su número.
@@ -9309,24 +9333,30 @@ def _ordenes_para_facturar(cliente, factura=None):
         firmada = bool(con_acta)
         programacion = getattr(orden, 'programacion_origen', None)
         peso = (programacion.transporte_cantidad if programacion else '') or ''
+        # La que presta un contratista no tiene acta ni cantidad que conciliar:
+        # no se avisa que le faltan, y lo cobrado sale como precio sugerido.
+        especial = getattr(orden, 'programacion_especial', None)
         (ya_facturadas if ya else filas).append({
             'orden': orden,
             'ya_facturada': ya,
             'facturada_en': [l.factura.codigo for l in en_otras],
             'servicio': orden.servicio,
-            'placa': ', '.join(sorted({r.vehiculo.placa for r in recorridos if r.vehiculo_id})),
+            'placa': (f'Contratista: {especial.contratista}' if especial is not None else
+                      ', '.join(sorted({r.vehiculo.placa for r in recorridos if r.vehiculo_id}))),
             **_lugar_y_servicios(orden),
             # El tiquete de báscula del servicio, para poder enviárselo al cliente.
             'bascula': orden.bascula_adjunto or None,
             'bascula_nombre': (os.path.basename(orden.bascula_adjunto.name)
                                if orden.bascula_adjunto else ''),
-            'peso': peso,
-            'sin_peso': orden.estado_conciliacion == 'PENDIENTE' or not peso,
-            'sin_acta': not firmada,
+            'peso': peso if especial is None else 'No aplica',
+            'sin_peso': especial is None and (orden.estado_conciliacion == 'PENDIENTE' or not peso),
+            'sin_acta': especial is None and not firmada,
+            'contratista': especial.contratista if especial is not None else None,
             # Para verla desde el popup de envío antes de mandarla.
             'acta_url': (reverse('gestion:acta_pdf', args=[con_acta[0].pk]) + '?ver=1'
                          if firmada else ''),
-            'precio': _precio_sugerido(linea),
+            'precio': (_precio_sugerido(linea) if linea is not None or especial is None
+                       else (orden.valor_servicio or None)),
             'observaciones': linea.observaciones if linea is not None else '',
             'en_esta': linea is not None,
             # El desglose de D1 solo se pide en las sedes con formato propio.
@@ -9443,10 +9473,15 @@ def _lugar_y_servicios(orden):
             direccion = programacion.tercero.direccion or direccion
         elif programacion.sede_cliente_id:
             direccion = programacion.sede_cliente.direccion or direccion
+    servicios = programacion.resumen_instrucciones() if programacion is not None else []
+    especial = getattr(orden, 'programacion_especial', None)
+    if especial is not None:
+        # Lo que se escribió en «Qué servicio se presta» (su primera línea).
+        servicios = [l.strip() for l in (orden.descripcion or '').splitlines() if l.strip()][:1]
     return {
         'sede': sede,
         'direccion': direccion,
-        'servicios': programacion.resumen_instrucciones() if programacion is not None else [],
+        'servicios': servicios,
     }
 
 
@@ -9661,7 +9696,7 @@ def _ordenes_por_preliquidar(user=None):
             # Un cobro adicional (nov-2026) no es el global de la orden.
             .exclude(pk__in=LineaFactura.objects.filter(lleva_global=True, cobro_adicional=False)
                      .values('orden_id'))
-            .annotate(servicio=Min('recorridos__fecha_recorrido')))
+            .annotate(servicio=fecha_servicio_expr()))
 
 
 class OrdenesPorPreliquidarView(AdministradorRequiredMixin, View):
@@ -9701,12 +9736,14 @@ class OrdenesPorPreliquidarView(AdministradorRequiredMixin, View):
             ordenes = ordenes.filter(servicio__gte=desde)
         if hasta:
             ordenes = ordenes.filter(servicio__lte=hasta)
+        # La de contratista no tiene acta: no se queda en «sin firmar».
         if acta == 'firmada':
-            ordenes = ordenes.filter(firmadas__gt=0)
+            ordenes = ordenes.filter(Q(firmadas__gt=0) | Q(programacion_especial__isnull=False))
         elif acta == 'sin_firmar':
-            ordenes = ordenes.filter(firmadas=0)
+            ordenes = ordenes.filter(firmadas=0, programacion_especial__isnull=True)
         if q:
             filtro = (Q(recorridos__vehiculo__placa__icontains=q)
+                      | Q(programacion_especial__contratista__razon_social__icontains=q)
                       | Q(programacion_origen__sede_cliente__nombre__icontains=q)
                       | Q(programacion_origen__tercero__nombre__icontains=q))
             if q.lstrip('#').isdigit():
@@ -9714,7 +9751,9 @@ class OrdenesPorPreliquidarView(AdministradorRequiredMixin, View):
             ordenes = ordenes.filter(filtro).distinct()
         ordenes = (ordenes
                    .select_related('cliente', 'programacion_origen__sede_cliente',
-                                   'programacion_origen__tercero')
+                                   'programacion_origen__tercero',
+                                   'programacion_especial__contratista',
+                                   'programacion_especial__sede_cliente')
                    .prefetch_related('recorridos__vehiculo')
                    .order_by(F('servicio').asc(nulls_last=True), 'numero_orden'))
 
@@ -9725,14 +9764,22 @@ class OrdenesPorPreliquidarView(AdministradorRequiredMixin, View):
             programacion = getattr(orden, 'programacion_origen', None)
             peso = (programacion.transporte_cantidad if programacion else '') or ''
             dias = (hoy - orden.servicio).days if orden.servicio else None
+            especial = getattr(orden, 'programacion_especial', None)
+            if especial is not None:
+                # La presta un contratista: no hay placa, acta ni peso que pedir.
+                placa, peso, sin_peso = f'Contratista: {especial.contratista}', 'No aplica', False
+            else:
+                placa = ', '.join(sorted({r.vehiculo.placa for r in orden.recorridos.all()
+                                          if r.vehiculo_id}))
+                sin_peso = orden.estado_conciliacion == 'PENDIENTE' or not peso
             filas.append({
                 'orden': orden,
                 'sede': orden.sede_nombre,
-                'placa': ', '.join(sorted({r.vehiculo.placa for r in orden.recorridos.all()
-                                           if r.vehiculo_id})),
+                'placa': placa,
                 'peso': peso,
-                'sin_peso': orden.estado_conciliacion == 'PENDIENTE' or not peso,
+                'sin_peso': sin_peso,
                 'firmada': orden.firmadas > 0,
+                'especial': especial is not None,
                 'dias': dias,
                 # Cuánto lleva esperando: así se ve qué urge (umbrales de lectura, no reglas).
                 'espera': ('' if dias is None or dias <= 15 else 'media' if dias <= 30 else 'larga'),
@@ -10334,13 +10381,17 @@ def _lineas_con_detalle(factura):
     """Las líneas de la factura con placa, fecha, sede y servicios de cada orden."""
     lineas = list(factura.lineas
                   .select_related('orden__cliente', 'orden__programacion_origen__sede_cliente',
-                                  'orden__programacion_origen__tercero')
+                                  'orden__programacion_origen__tercero',
+                                  'orden__programacion_especial__sede_cliente')
                   .prefetch_related('orden__recorridos__vehiculo', 'conceptos'))
     for l in lineas:
         l.conceptos_lista = list(l.conceptos.all())
         recorridos = list(l.orden.recorridos.all())
         l.placa = ', '.join(sorted({r.vehiculo.placa for r in recorridos if r.vehiculo_id}))
         l.servicio = min((r.fecha_recorrido for r in recorridos), default=None)
+        especial = getattr(l.orden, 'programacion_especial', None)
+        if l.servicio is None and especial is not None:
+            l.servicio = especial.fecha
         datos = _lugar_y_servicios(l.orden)
         l.sede, l.direccion, l.servicios = datos['sede'], datos['direccion'], datos['servicios']
     return lineas

@@ -13339,3 +13339,149 @@ class ReglamentoInternoTests(BaseCRM):
         self.assertEqual(self.client.get(firmar).status_code, 403)
         self.assertEqual(self.client.post(firmar, {'signature_data': firma_data_uri()}).status_code, 403)
 
+
+
+@medios_temporales
+class ProgramacionEspecialTests(BaseCRM):
+    """
+    Programación especial (dic-2026): la orden la presta un CONTRATISTA. Nace
+    ya como orden de servicio (mismo consecutivo), sin conciliación ni
+    disposición, y va a facturación y al ingreso de gerencia por su fecha.
+    """
+
+    def setUp(self):
+        from .models import Contratista
+        self.admin = self.persona('jefa', 'Administradores', 'Nancy', 'Sandoval')
+        self.cli = self.cliente()
+        self.sede = Sede.objects.create(cliente=self.cli, nombre='Bodega Norte', direccion='Calle 80 # 1-2')
+        self.contratista = Contratista.objects.create(razon_social='Fumigaciones Andinas', nit='901555')
+        self.entrar(self.admin)
+
+    def crear(self, **extra):
+        datos = {'cliente': self.cli.pk, 'sede_cliente': self.sede.pk, 'direccion': '',
+                 'fecha': '2026-12-05', 'contratista': self.contratista.pk,
+                 'descripcion': 'Fumigación de la bodega\nCon certificado',
+                 'valor_cliente': '500000', 'valor_contratista': '350000'}
+        datos.update(extra)
+        return self.client.post(reverse('gestion:crear_especial'), datos)
+
+    def test_crea_la_orden_con_el_mismo_consecutivo_y_sin_operacion(self):
+        normal = OrdenServicio.objects.create(cliente=self.cli, asesor=self.admin,
+                                              direccion_servicio='x', descripcion='x')
+        respuesta = self.crear(adjuntos=[archivo('certificado.pdf'), archivo('factura.pdf')])
+        orden = OrdenServicio.objects.get(pk=normal.pk + 1)
+        self.assertRedirects(respuesta, reverse('gestion:detalle_especial', args=[orden.pk]))
+        especial = orden.programacion_especial
+        self.assertEqual(especial.contratista, self.contratista)
+        self.assertEqual(str(especial.fecha), '2026-12-05')
+        self.assertEqual(orden.valor_servicio, Decimal('500000'))
+        self.assertEqual(especial.diferencia, Decimal('150000'))
+        self.assertEqual(orden.direccion_servicio, 'Calle 80 # 1-2')   # la de la sede
+        self.assertEqual(orden.sede_nombre, 'Bodega Norte')
+        self.assertEqual((orden.estado_conciliacion, orden.estado_disposicion), ('NO_APLICA', 'NO_APLICA'))
+        self.assertEqual(orden.estado_orden, 'PROGRAMADA')
+        self.assertFalse(orden.recorridos.exists())
+        self.assertEqual(orden.documentos.count(), 2)
+
+    def test_la_sede_debe_ser_del_cliente(self):
+        otro = self.cliente('Otro cliente')
+        ajena = Sede.objects.create(cliente=otro, nombre='Ajena')
+        respuesta = self.crear(sede_cliente=ajena.pk)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertFalse(OrdenServicio.objects.exists())
+
+    def test_el_expediente_y_la_edicion_normales_llevan_a_los_suyos(self):
+        self.crear()
+        orden = OrdenServicio.objects.get()
+        self.assertRedirects(self.client.get(reverse('gestion:detalle_orden', args=[orden.pk])),
+                             reverse('gestion:detalle_especial', args=[orden.pk]))
+        self.assertRedirects(self.client.get(reverse('gestion:actualizar_orden', args=[orden.pk])),
+                             reverse('gestion:editar_especial', args=[orden.pk]))
+        ficha = self.client.get(reverse('gestion:detalle_especial', args=[orden.pk]))
+        self.assertContains(ficha, 'Fumigaciones Andinas')
+        self.assertContains(ficha, '150.000')
+
+    def test_editar_cambia_la_orden_y_la_programacion(self):
+        self.crear()
+        orden = OrdenServicio.objects.get()
+        self.client.post(reverse('gestion:editar_especial', args=[orden.pk]), {
+            'cliente': self.cli.pk, 'sede_cliente': '', 'direccion': 'Otra dirección',
+            'fecha': '2026-12-07', 'contratista': self.contratista.pk,
+            'descripcion': 'Lavado de tanques', 'valor_cliente': '600000', 'valor_contratista': ''})
+        orden.refresh_from_db()
+        self.assertEqual((orden.direccion_servicio, orden.descripcion, orden.valor_servicio),
+                         ('Otra dirección', 'Lavado de tanques', Decimal('600000')))
+        self.assertEqual(str(orden.programacion_especial.fecha), '2026-12-07')
+        self.assertIsNone(orden.programacion_especial.valor_contratista)
+
+    def test_se_marca_realizada_a_mano_y_lo_que_falta_lo_dice(self):
+        from .views import _pendientes_orden
+        self.crear()
+        orden = OrdenServicio.objects.get()
+        self.assertEqual([p['etiqueta'] for p in _pendientes_orden(orden)],
+                         ['Soporte del contratista', 'Marcarla como realizada'])
+        self.client.post(reverse('gestion:detalle_especial', args=[orden.pk]), {'accion': 'realizada'})
+        orden.refresh_from_db()
+        self.assertEqual(orden.estado_orden, 'FINALIZADA')
+        lista = self.client.get(reverse('gestion:lista_ordenes'))
+        self.assertContains(lista, 'Contratista')
+        self.assertEqual([o.fecha_servicio for o in lista.context['ordenes']], [datetime.date(2026, 12, 5)])
+
+    def test_va_a_preliquidar_sin_pedir_acta_ni_peso_y_con_lo_cobrado(self):
+        from .views import _ordenes_para_facturar
+        self.crear()
+        filas, _, _ = _ordenes_para_facturar(self.cli)
+        fila = filas[0]
+        self.assertEqual((fila['sin_acta'], fila['sin_peso']), (False, False))
+        self.assertEqual(fila['precio'], Decimal('500000'))
+        self.assertEqual(fila['servicio'], datetime.date(2026, 12, 5))
+        self.assertEqual(fila['placa'], 'Contratista: Fumigaciones Andinas')
+        self.assertEqual(fila['servicios'], ['Fumigación de la bodega'])
+        tabla = self.client.get(reverse('gestion:ordenes_por_preliquidar'), {'acta': 'firmada'})
+        self.assertEqual(len(tabla.context['filas']), 1)
+        self.assertTrue(tabla.context['filas'][0]['especial'])
+
+    def test_entra_al_ingreso_de_gerencia_por_la_fecha_del_servicio(self):
+        from .gerencia import _ingreso
+        self.crear()
+        orden = OrdenServicio.objects.get()
+        desde, hasta = datetime.date(2026, 12, 1), datetime.date(2026, 12, 31)
+        self.assertEqual(_ingreso(desde, hasta)['sin_precio'], 1)
+        factura = Factura.objects.create(cliente=self.cli, fecha_emision=datetime.date(2027, 1, 3))
+        LineaFactura.objects.create(factura=factura, orden=orden, precio=Decimal('500000'))
+        ingreso = _ingreso(desde, hasta)
+        self.assertEqual((ingreso['valor'], ingreso['con_precio'], ingreso['sin_precio']), (500000.0, 1, 0))
+
+    def test_no_se_cancela_si_ya_esta_preliquidada(self):
+        self.crear()
+        orden = OrdenServicio.objects.get()
+        factura = Factura.objects.create(cliente=self.cli, fecha_emision=datetime.date(2026, 12, 6))
+        LineaFactura.objects.create(factura=factura, orden=orden, precio=Decimal('500000'))
+        self.client.post(reverse('gestion:detalle_especial', args=[orden.pk]), {'accion': 'cancelada'})
+        orden.refresh_from_db()
+        self.assertEqual(orden.estado_orden, 'PROGRAMADA')
+
+    def test_un_contratista_con_ordenes_no_se_elimina(self):
+        self.crear()
+        self.client.post(reverse('gestion:eliminar_contratista', args=[self.contratista.pk]))
+        self.assertTrue(type(self.contratista).objects.filter(pk=self.contratista.pk).exists())
+
+    def test_la_pagina_de_programacion_tiene_el_boton_y_la_pestana(self):
+        self.crear()
+        pagina = self.client.get(reverse('gestion:lista_programaciones'))
+        self.assertContains(pagina, reverse('gestion:crear_especial'))
+        especiales = self.client.get(reverse('gestion:lista_especiales'))
+        self.assertContains(especiales, 'Fumigaciones Andinas')
+        self.assertContains(especiales, '500.000')
+        self.assertEqual(self.client.get(reverse('gestion:crear_especial')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('gestion:lista_contratistas')).status_code, 200)
+
+    def test_crear_contratista_vuelve_a_la_programacion_con_el_elegido(self):
+        siguiente = reverse('gestion:crear_especial')
+        respuesta = self.client.post(reverse('gestion:crear_contratista'),
+                                     {'razon_social': 'Redes y Tanques', 'activo': 'on', 'next': siguiente})
+        nuevo = type(self.contratista).objects.get(razon_social='Redes y Tanques')
+        self.assertRedirects(respuesta, f'{siguiente}?contratista={nuevo.pk}')
+        externo = self.client.post(reverse('gestion:crear_contratista'),
+                                   {'razon_social': 'Otro', 'activo': 'on', 'next': 'https://malo.com/'})
+        self.assertRedirects(externo, reverse('gestion:lista_contratistas'))

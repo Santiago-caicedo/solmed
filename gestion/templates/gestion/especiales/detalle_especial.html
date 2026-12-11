@@ -1,0 +1,129 @@
+{% extends "gestion/base.html" %}
+{% load humanize %}
+
+{% block content %}
+{% with o=orden e=especial %}
+<div class="d-flex justify-content-between align-items-start mb-4 flex-wrap gap-2">
+    <div>
+        <h1 class="mb-1">Orden #{{ o.numero_orden }}</h1>
+        <div class="text-muted">
+            <i class="bi bi-person-gear me-1"></i>Programación especial: el servicio lo presta <strong>{{ e.contratista }}</strong>.
+        </div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{% url 'gestion:lista_especiales' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i> Especiales</a>
+        {% if acceso.ordenes.editar and o.estado_orden != 'CANCELADA' %}
+        <a href="{% url 'gestion:editar_especial' o.pk %}" class="btn btn-outline-primary"><i class="bi bi-pencil-square me-1"></i> Editar</a>
+        {% endif %}
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-7">
+        <div class="card shadow mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">Servicio</h5>
+                {% if o.estado_orden == 'FINALIZADA' %}<span class="badge bg-success fs-6">Realizada</span>
+                {% elif o.estado_orden == 'CANCELADA' %}<span class="badge bg-secondary fs-6">Cancelada</span>
+                {% else %}<span class="badge bg-warning text-dark fs-6">Programada</span>{% endif %}
+            </div>
+            <div class="card-body p-4">
+                <dl class="row mb-0">
+                    <dt class="col-sm-4">Cliente</dt>
+                    <dd class="col-sm-8">{{ o.cliente.nombre }}{% if e.sede_cliente %} <span class="text-muted">/ {{ e.sede_cliente.nombre }}</span>{% endif %}</dd>
+                    <dt class="col-sm-4">Dirección</dt>
+                    <dd class="col-sm-8">{{ o.direccion_servicio|default:"—" }}</dd>
+                    <dt class="col-sm-4">Fecha del servicio</dt>
+                    <dd class="col-sm-8">{{ e.fecha|date:"l d/m/Y"|capfirst }}</dd>
+                    <dt class="col-sm-4">Qué se hace</dt>
+                    <dd class="col-sm-8" style="white-space: pre-line">{{ o.descripcion }}</dd>
+                    <dt class="col-sm-4">Contratista</dt>
+                    <dd class="col-sm-8">
+                        {{ e.contratista }}
+                        {% if e.contratista.nit %}<small class="text-muted d-block">NIT {{ e.contratista.nit }}</small>{% endif %}
+                        {% if e.contratista.persona_contacto or e.contratista.telefono %}
+                        <small class="text-muted d-block">{{ e.contratista.persona_contacto }}{% if e.contratista.persona_contacto and e.contratista.telefono %} · {% endif %}{{ e.contratista.telefono }}</small>
+                        {% endif %}
+                    </dd>
+                    <dt class="col-sm-4">Creada por</dt>
+                    <dd class="col-sm-8 mb-0">{{ e.creado_por.get_full_name|default:e.creado_por.username|default:"—" }} <small class="text-muted">el {{ e.fecha_creacion|date:"d/m/Y H:i" }}</small></dd>
+                </dl>
+            </div>
+            {% if acceso.ordenes.editar %}
+            <div class="card-footer d-flex gap-2 flex-wrap">
+                {% if o.estado_orden == 'PROGRAMADA' %}
+                <form method="post">{% csrf_token %}
+                    <button name="accion" value="realizada" class="btn btn-success"><i class="bi bi-check2-circle me-1"></i>Marcar como realizada</button>
+                </form>
+                {% elif o.estado_orden == 'FINALIZADA' or o.estado_orden == 'CANCELADA' %}
+                <form method="post">{% csrf_token %}
+                    <button name="accion" value="programada" class="btn btn-outline-secondary"><i class="bi bi-arrow-counterclockwise me-1"></i>Volver a programada</button>
+                </form>
+                {% endif %}
+                {% if o.estado_orden != 'CANCELADA' %}
+                <form method="post" onsubmit="return confirm('¿Cancelar la orden #{{ o.numero_orden }}?');">{% csrf_token %}
+                    <button name="accion" value="cancelada" class="btn btn-outline-danger">Cancelar orden</button>
+                </form>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card shadow mb-4">
+            <div class="card-header"><h5 class="mb-0">Valores</h5></div>
+            <div class="card-body p-4">
+                <dl class="row mb-0">
+                    <dt class="col-7 fw-normal">Se le cobra al cliente</dt>
+                    <dd class="col-5 text-end">{% if o.valor_servicio %}${{ o.valor_servicio|floatformat:0|intcomma }}{% else %}<span class="text-muted">—</span>{% endif %}</dd>
+                    <dt class="col-7 fw-normal">Se le paga al contratista</dt>
+                    <dd class="col-5 text-end">{% if e.valor_contratista is not None %}${{ e.valor_contratista|floatformat:0|intcomma }}{% else %}<span class="text-muted">—</span>{% endif %}</dd>
+                    {% if e.diferencia is not None %}
+                    <dt class="col-7 border-top pt-2">Le queda a SOLMED</dt>
+                    <dd class="col-5 text-end border-top pt-2 fw-bold {% if e.diferencia < 0 %}text-danger{% else %}text-success{% endif %}">${{ e.diferencia|floatformat:0|intcomma }}</dd>
+                    {% endif %}
+                </dl>
+                <p class="small text-muted mt-3 mb-0">
+                    {% if preliquidaciones %}Está en la preliquidación {{ preliquidaciones|join:", " }}.
+                    {% else %}Aún no está en ninguna preliquidación: aparece en «Órdenes por preliquidar» con lo cobrado como precio sugerido.{% endif %}
+                </p>
+            </div>
+        </div>
+
+        <div class="card shadow mb-4">
+            <div class="card-header"><h5 class="mb-0"><i class="bi bi-paperclip me-1"></i>Soportes del contratista</h5></div>
+            <div class="card-body p-4">
+                {% if documentos %}
+                <ul class="list-group list-group-flush mb-3">
+                    {% for d in documentos %}
+                    <li class="list-group-item px-0 d-flex justify-content-between align-items-center gap-2">
+                        <a href="{{ d.archivo.url }}" target="_blank" rel="noopener" class="text-truncate"><i class="bi bi-file-earmark me-1"></i>{{ d }}</a>
+                        {% if acceso.ordenes.editar %}
+                        <form method="post" onsubmit="return confirm('¿Quitar este soporte?');">{% csrf_token %}
+                            <input type="hidden" name="documento" value="{{ d.pk }}">
+                            <button name="accion" value="quitar_documento" class="btn btn-sm btn-outline-danger" aria-label="Quitar {{ d }}"><i class="bi bi-trash"></i></button>
+                        </form>
+                        {% endif %}
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="text-muted">Todavía no tiene soportes.</p>
+                {% endif %}
+                {% if acceso.ordenes.editar %}
+                <form method="post" enctype="multipart/form-data" class="d-flex gap-2"
+                      onsubmit="this.querySelector('button').disabled = true;">
+                    {% csrf_token %}
+                    {# La acción va oculta: el botón se bloquea al enviar y no viajaría. #}
+                    <input type="hidden" name="accion" value="adjuntar">
+                    <input type="file" name="adjuntos" class="form-control" multiple required aria-label="Soportes a subir">
+                    <button class="btn btn-primary text-nowrap">Subir</button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endwith %}
+{% endblock %}

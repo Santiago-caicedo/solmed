@@ -1,0 +1,80 @@
+{% extends "gestion/base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <div>
+        <h1 class="mb-1"><i class="bi bi-person-gear me-2"></i>Contratistas</h1>
+        <div class="text-muted">Quienes prestan servicios a los clientes a nombre de SOLMED. Se eligen en la programación especial.</div>
+    </div>
+    {% if acceso.otros_proveedores.editar %}
+    <a href="{% url 'gestion:crear_contratista' %}" class="btn btn-primary">
+        <i class="bi bi-plus-circle me-1"></i> Añadir contratista
+    </a>
+    {% endif %}
+</div>
+
+<div class="card shadow">
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>Contratista</th>
+                        <th>NIT / cédula</th>
+                        <th>Contacto</th>
+                        <th class="text-center">Órdenes</th>
+                        <th class="text-center">Estado</th>
+                        <th class="text-end">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in contratistas %}
+                    <tr {% if not c.activo %}class="table-light text-muted"{% endif %}>
+                        <td>
+                            <strong>{{ c.razon_social }}</strong>
+                            {% if c.servicios %}<small class="text-muted d-block">{{ c.servicios }}</small>{% endif %}
+                        </td>
+                        <td class="mono">{{ c.nit|default:"—" }}</td>
+                        <td>
+                            {% if c.persona_contacto or c.telefono or c.correo %}
+                                {{ c.persona_contacto|default:"" }}
+                                <small class="text-muted d-block">{{ c.telefono|default:c.correo }}</small>
+                            {% else %}<span class="text-muted">—</span>{% endif %}
+                        </td>
+                        <td class="text-center">
+                            {% if c.n_ordenes %}<a href="{% url 'gestion:lista_especiales' %}?contratista={{ c.pk }}" class="badge bg-primary text-decoration-none">{{ c.n_ordenes }}</a>
+                            {% else %}<span class="text-muted">0</span>{% endif %}
+                        </td>
+                        <td class="text-center">
+                            {% if c.activo %}<span class="badge bg-success">Activo</span>{% else %}<span class="badge bg-secondary">Inactivo</span>{% endif %}
+                        </td>
+                        <td class="text-end text-nowrap">
+                            {% if acceso.otros_proveedores.editar %}
+                            <a href="{% url 'gestion:actualizar_contratista' c.pk %}" class="btn btn-sm btn-outline-secondary">
+                                <i class="bi bi-pencil-square"></i> Editar
+                            </a>
+                            {% endif %}
+                            {% if acceso.otros_proveedores.eliminar and not c.n_ordenes %}
+                            <form method="post" action="{% url 'gestion:eliminar_contratista' c.pk %}" class="d-inline"
+                                  onsubmit="return confirm('¿Eliminar este contratista?');">
+                                {% csrf_token %}
+                                <button class="btn btn-sm btn-outline-danger" title="Eliminar" aria-label="Eliminar {{ c.razon_social }}"><i class="bi bi-trash"></i></button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="6" class="text-center py-4">
+                            No hay contratistas registrados.
+                            {% if acceso.otros_proveedores.editar %}<a href="{% url 'gestion:crear_contratista' %}">Añade el primero</a>.{% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% include 'gestion/partials/_paginacion.html' with etiqueta="contratistas" %}
+{% endblock %}

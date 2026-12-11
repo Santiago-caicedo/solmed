@@ -45,7 +45,7 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views import View
 
-from .models import Factura, LineaFactura, OrdenServicio, PerfilPersona, Recorrido
+from .models import Factura, LineaFactura, OrdenServicio, PerfilPersona, Recorrido, fecha_servicio_expr
 from .views import AdministradorRequiredMixin, MESES_CORTOS
 
 MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
@@ -196,7 +196,7 @@ def _ingreso(desde, hasta):
     en ninguna preliquidación no tienen precio: se cuentan aparte.
     """
     lineas = (LineaFactura.objects
-              .annotate(servicio=Min('orden__recorridos__fecha_recorrido'))
+              .annotate(servicio=fecha_servicio_expr('orden__'))
               .filter(servicio__range=(desde, hasta))
               .exclude(orden__estado_orden='CANCELADA')
               .prefetch_related('conceptos'))
@@ -206,7 +206,7 @@ def _ingreso(desde, hasta):
         total += l.subtotal
         ordenes.add(l.orden_id)
     sin_precio = (OrdenServicio.objects
-                  .annotate(servicio=Min('recorridos__fecha_recorrido'))
+                  .annotate(servicio=fecha_servicio_expr())
                   .filter(servicio__range=(desde, hasta), lineas_factura__isnull=True)
                   .exclude(estado_orden='CANCELADA').count())
     return {'valor': float(total), 'con_precio': len(ordenes), 'sin_precio': sin_precio,

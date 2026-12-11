@@ -1,0 +1,97 @@
+{% extends "gestion/base.html" %}
+{% load humanize %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+        <h1 class="mb-0">Programación</h1>
+        <small class="text-muted">Servicios que presta un contratista a nombre de SOLMED. Cada uno ya es una orden de servicio.</small>
+    </div>
+    {% if acceso.programacion.editar %}
+    <a href="{% url 'gestion:crear_especial' %}" class="btn btn-primary">
+        <i class="bi bi-person-gear me-1"></i> Programación especial
+    </a>
+    {% endif %}
+</div>
+
+{% include 'gestion/especiales/_pestanas.html' with activa='especiales' %}
+
+<div class="card shadow mb-4">
+    <div class="card-body">
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-md-5">
+                <label for="contratista" class="form-label">Contratista</label>
+                <select name="contratista" id="contratista" class="form-select">
+                    <option value="">Todos</option>
+                    {% for c in contratistas %}
+                    <option value="{{ c.pk }}" {% if current_contratista == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.razon_social }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-5">
+                <label for="estado" class="form-label">Estado</label>
+                <select name="estado" id="estado" class="form-select">
+                    <option value="">Todos</option>
+                    {% for value, display in estado_choices %}
+                    <option value="{{ value }}" {% if current_estado == value %}selected{% endif %}>{{ display }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-primary w-100">Filtrar</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card shadow">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Orden</th>
+                        <th>Cliente</th>
+                        <th>Fecha</th>
+                        <th>Contratista</th>
+                        <th class="text-end">Se cobra</th>
+                        <th class="text-end">Se paga</th>
+                        <th>Estado</th>
+                        <th class="text-end"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for e in especiales %}
+                    <tr>
+                        <td><strong>#{{ e.orden_id }}</strong></td>
+                        <td>{{ e.orden.cliente.nombre }}{% if e.sede_cliente %} <span class="text-muted">/ {{ e.sede_cliente.nombre }}</span>{% endif %}</td>
+                        <td>{{ e.fecha|date:"d/m/Y" }}</td>
+                        <td>{{ e.contratista }}</td>
+                        <td class="text-end">{% if e.orden.valor_servicio %}${{ e.orden.valor_servicio|floatformat:0|intcomma }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+                        <td class="text-end">{% if e.valor_contratista is not None %}${{ e.valor_contratista|floatformat:0|intcomma }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+                        <td>
+                            {% if e.orden.estado_orden == 'FINALIZADA' %}<span class="badge bg-success">Realizada</span>
+                            {% elif e.orden.estado_orden == 'CANCELADA' %}<span class="badge bg-secondary">Cancelada</span>
+                            {% else %}<span class="badge bg-warning text-dark">Programada</span>{% endif %}
+                        </td>
+                        <td class="text-end">
+                            <a href="{% url 'gestion:detalle_especial' e.orden_id %}" class="btn btn-sm btn-outline-success">
+                                <i class="bi bi-clipboard-check me-1"></i>Ver orden
+                            </a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="8" class="text-center text-muted py-4">
+                            No hay programaciones especiales.
+                            {% if acceso.programacion.editar %}<a href="{% url 'gestion:crear_especial' %}">Crea la primera</a>.{% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% include 'gestion/partials/_paginacion.html' with etiqueta="programaciones especiales" %}
+{% endblock %}

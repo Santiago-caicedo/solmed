@@ -116,7 +116,7 @@
                         <td class="fec">{{ f.orden.servicio|date:"d/m/Y"|default:"—" }}</td>
                         <td class="cli">{{ f.orden.cliente.nombre|truncatechars:36 }}{% if f.sede %}<small>{{ f.sede }}</small>{% endif %}</td>
                         <td class="pla">{{ f.placa|default:"—" }}</td>
-                        <td>{% if f.firmada %}<span class="pp-ok"><i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>Firmada</span>{% else %}<span class="pp-falta">Sin firmar</span>{% endif %}</td>
+                        <td>{% if f.especial %}<span class="text-muted">No aplica</span>{% elif f.firmada %}<span class="pp-ok"><i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>Firmada</span>{% else %}<span class="pp-falta">Sin firmar</span>{% endif %}</td>
                         <td>{% if f.sin_peso %}<span class="pp-falta">Sin conciliar</span>{% else %}<span class="pp-peso">{{ f.peso }}</span>{% endif %}</td>
                         <td>{% if f.dias is not None %}<span class="pp-dias {{ f.espera }}">{{ f.dias }} <small>día{{ f.dias|pluralize }}</small></span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
                         <td class="text-end">

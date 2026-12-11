@@ -331,3 +331,20 @@ class VisitaTecnicaAdmin(admin.ModelAdmin):
     list_filter = ('estado',)
     search_fields = ('empresa', 'nit', 'contacto', 'numero')
     inlines = [ServicioVisitaInline]
+
+
+from .models import Contratista, ProgramacionEspecial  # noqa: E402
+
+
+@admin.register(Contratista)
+class ContratistaAdmin(admin.ModelAdmin):
+    list_display = ('razon_social', 'nit', 'telefono', 'activo')
+    list_filter = ('activo',)
+    search_fields = ('razon_social', 'nit')
+
+
+@admin.register(ProgramacionEspecial)
+class ProgramacionEspecialAdmin(admin.ModelAdmin):
+    list_display = ('orden', 'contratista', 'fecha', 'valor_contratista')
+    list_filter = ('contratista',)
+    raw_id_fields = ('orden',)

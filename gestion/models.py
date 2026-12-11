@@ -569,6 +569,10 @@ class OrdenServicio(models.Model):
         """
         programacion = getattr(self, 'programacion_origen', None)
         if programacion is None:
+            # La programación especial (contratista) solo guarda la sede.
+            especial = getattr(self, 'programacion_especial', None)
+            if especial is not None and especial.sede_cliente_id:
+                return especial.sede_cliente.nombre
             return ''
         if programacion.tercero_id:
             return programacion.tercero.nombre
@@ -3752,3 +3756,94 @@ class FirmaReglamento(models.Model):
 
     def __str__(self):
         return f"{self.nombre} · {self.fecha_firma or 'sin firmar'}"
+
+
+# ============================================================
+#  PROGRAMACIÓN ESPECIAL: el servicio lo presta un CONTRATISTA (dic-2026)
+# ============================================================
+
+class Contratista(models.Model):
+    """
+    Empresa o persona externa que presta un servicio a un cliente de SOLMED
+    en su nombre (pedido de Santiago, dic-2026). Es una lista APARTE de los
+    proveedores generales y de los de disposición final: solo se usa en la
+    programación especial.
+    """
+    razon_social = models.CharField(max_length=200, verbose_name="Nombre o razón social")
+    nit = models.CharField(max_length=30, blank=True, verbose_name="NIT / cédula")
+    servicios = models.CharField(
+        max_length=255, blank=True, verbose_name="Qué servicios presta",
+        help_text="Por ejemplo: fumigación, lavado de tanques, mantenimiento de redes.")
+    persona_contacto = models.CharField(max_length=200, blank=True, verbose_name="Persona de contacto")
+    telefono = models.CharField(max_length=30, blank=True, verbose_name="Teléfono")
+    correo = models.EmailField(blank=True, verbose_name="Correo")
+    activo = models.BooleanField(
+        default=True,
+        help_text="Desmárcalo para que ya no salga al programar, sin borrar sus órdenes.")
+
+    class Meta:
+        ordering = ['razon_social']
+        verbose_name = "Contratista"
+        verbose_name_plural = "Contratistas"
+
+    def __str__(self):
+        return self.razon_social
+
+
+class ProgramacionEspecial(models.Model):
+    """
+    Una orden de servicio que NO presta SOLMED sino un contratista. Se crea
+    aparte de la programación normal para no mezclarlas: no lleva conductor,
+    vehículo, recorrido, acta, conciliación ni disposición. Genera de una vez
+    su OrdenServicio (mismo consecutivo), que entra a facturación, a la lista
+    de órdenes y al tablero de gerencia como cualquier otra.
+
+    Lo que se le cobra al cliente vive en `orden.valor_servicio` (de ahí sale
+    el precio sugerido al preliquidar); aquí, lo que se le paga al contratista.
+    """
+    orden = models.OneToOneField(
+        OrdenServicio, on_delete=models.CASCADE, related_name='programacion_especial')
+    contratista = models.ForeignKey(
+        Contratista, on_delete=models.PROTECT, related_name='programaciones')
+    fecha = models.DateField(verbose_name="Fecha del servicio")
+    sede_cliente = models.ForeignKey(
+        'Sede', on_delete=models.PROTECT, null=True, blank=True,
+        related_name='programaciones_especiales', verbose_name="Sede")
+    valor_contratista = models.DecimalField(
+        max_digits=14, decimal_places=2, null=True, blank=True,
+        verbose_name="Lo que se le paga al contratista")
+    creado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name='programaciones_especiales')
+    fecha_creacion = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-orden_id']
+        verbose_name = "Programación especial"
+        verbose_name_plural = "Programaciones especiales"
+
+    def __str__(self):
+        return f"Programación especial #{self.orden_id} - {self.contratista}"
+
+    @property
+    def valor_cliente(self):
+        return self.orden.valor_servicio
+
+    @property
+    def diferencia(self):
+        """Lo que le queda a SOLMED: lo cobrado menos lo pagado al contratista."""
+        if self.valor_contratista is None:
+            return None
+        return (self.orden.valor_servicio or 0) - self.valor_contratista
+
+
+def fecha_servicio_expr(prefijo=''):
+    """
+    La fecha en que se prestó una orden, para anotar consultas: la del primer
+    recorrido y, si no tiene (programación especial, la hace un contratista),
+    la de su programación especial. `prefijo` = 'orden__' desde LineaFactura.
+    """
+    from django.db.models import Min
+    from django.db.models.functions import Coalesce
+    return Coalesce(Min(f'{prefijo}recorridos__fecha_recorrido'),
+                    Min(f'{prefijo}programacion_especial__fecha'))

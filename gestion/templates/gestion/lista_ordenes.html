@@ -103,6 +103,9 @@ siguen existiendo, solo se les quitó el botón de aquí.
                         <td class="text-nowrap">
                             {% if orden.estado_orden == 'CANCELADA' %}
                             <span class="badge bg-secondary">Cancelada</span>
+                            {% elif orden.programacion_especial %}
+                            {# La presta un contratista: no tiene acta que firmar. #}
+                            <span class="badge bg-info text-dark" title="La presta {{ orden.programacion_especial.contratista }}"><i class="bi bi-person-gear me-1"></i>Contratista</span>
                             {% elif orden.acta_firmada %}
                             <span class="badge bg-success"><i class="bi bi-check2 me-1"></i>Firmada</span>
                             {% else %}

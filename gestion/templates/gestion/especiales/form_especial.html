@@ -1,0 +1,178 @@
+{% extends "gestion/base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <div>
+        <h1 class="mb-0">
+            {% if especial %}Editar orden #{{ especial.orden_id }}{% else %}Programación especial{% endif %}
+        </h1>
+        <small class="text-muted">El servicio lo presta un contratista, no SOLMED. Al guardar queda creada la orden de servicio.</small>
+    </div>
+    <a href="{% if especial %}{% url 'gestion:detalle_especial' especial.orden_id %}{% else %}{% url 'gestion:lista_especiales' %}{% endif %}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1"></i> Volver
+    </a>
+</div>
+
+{% if form.errors %}
+<div class="alert alert-danger">
+    <strong>Revisa los campos:</strong>
+    <ul class="mb-0">
+        {% for field in form %}{% for error in field.errors %}<li>{{ field.label }}: {{ error }}</li>{% endfor %}{% endfor %}
+        {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+{# Tras enviar se bloquea el botón: un doble clic crearía dos órdenes. #}
+<form method="post" enctype="multipart/form-data" id="form-especial"
+      onsubmit="this.querySelector('button[type=submit]').disabled = true;">
+    {% csrf_token %}
+    <div class="row">
+        <div class="col-lg-7">
+            <div class="card shadow mb-4">
+                <div class="card-header"><h5 class="mb-0"><i class="bi bi-building me-1"></i>Cliente y servicio</h5></div>
+                <div class="card-body p-4">
+                    <div class="row g-3">
+                        <div class="col-md-7">
+                            <label for="{{ form.cliente.id_for_label }}" class="form-label">{{ form.cliente.label }} <span class="text-danger">*</span></label>
+                            {{ form.cliente }}
+                        </div>
+                        <div class="col-md-5">
+                            <label for="{{ form.fecha.id_for_label }}" class="form-label">{{ form.fecha.label }} <span class="text-danger">*</span></label>
+                            {{ form.fecha }}
+                        </div>
+                        <div class="col-md-5">
+                            <label for="{{ form.sede_cliente.id_for_label }}" class="form-label">{{ form.sede_cliente.label }}</label>
+                            <select name="sede_cliente" id="{{ form.sede_cliente.id_for_label }}" class="form-select"
+                                    data-actual="{{ form.sede_cliente.value|default_if_none:'' }}">
+                                <option value="">Sin sede</option>
+                            </select>
+                        </div>
+                        <div class="col-md-7">
+                            <label for="{{ form.direccion.id_for_label }}" class="form-label">{{ form.direccion.label }}</label>
+                            {{ form.direccion }}
+                            <div class="form-text">{{ form.direccion.help_text }}</div>
+                        </div>
+                        <div class="col-12">
+                            <label for="{{ form.descripcion.id_for_label }}" class="form-label">{{ form.descripcion.label }} <span class="text-danger">*</span></label>
+                            {{ form.descripcion }}
+                            <div class="form-text">La primera línea es la que sale en la preliquidación.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="card shadow mb-4">
+                <div class="card-header"><h5 class="mb-0"><i class="bi bi-person-gear me-1"></i>Contratista</h5></div>
+                <div class="card-body p-4">
+                    <label for="{{ form.contratista.id_for_label }}" class="form-label">{{ form.contratista.label }} <span class="text-danger">*</span></label>
+                    {{ form.contratista }}
+                    {% if acceso.otros_proveedores.editar %}
+                    <a href="{% url 'gestion:crear_contratista' %}?next={{ request.get_full_path|urlencode }}" class="small d-inline-block mt-2"
+                       id="nuevo-contratista">
+                        <i class="bi bi-plus-circle me-1"></i>¿No está en la lista? Crear contratista
+                    </a>
+                    <div class="form-text">Al crearlo vuelves aquí. Lo que ya escribiste en esta página se pierde, así que créalo primero.</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="card shadow mb-4">
+                <div class="card-header"><h5 class="mb-0"><i class="bi bi-cash-coin me-1"></i>Valores</h5></div>
+                <div class="card-body p-4">
+                    <div class="mb-3">
+                        <label for="{{ form.valor_cliente.id_for_label }}" class="form-label">{{ form.valor_cliente.label }}</label>
+                        <div class="input-group"><span class="input-group-text">$</span>{{ form.valor_cliente }}</div>
+                        <div class="form-text">Sale como precio sugerido al preliquidar.</div>
+                    </div>
+                    <div>
+                        <label for="{{ form.valor_contratista.id_for_label }}" class="form-label">{{ form.valor_contratista.label }}</label>
+                        <div class="input-group"><span class="input-group-text">$</span>{{ form.valor_contratista }}</div>
+                    </div>
+                    <p class="mt-3 mb-0 small" id="diferencia" aria-live="polite"></p>
+                </div>
+            </div>
+
+            <div class="card shadow mb-4">
+                <div class="card-header"><h5 class="mb-0"><i class="bi bi-paperclip me-1"></i>Soportes</h5></div>
+                <div class="card-body p-4">
+                    {% if documentos %}
+                    <ul class="list-unstyled small mb-3">
+                        {% for d in documentos %}<li><i class="bi bi-file-earmark me-1"></i><a href="{{ d.archivo.url }}" target="_blank" rel="noopener">{{ d }}</a></li>{% endfor %}
+                    </ul>
+                    {% endif %}
+                    <label for="adjuntos" class="form-label">{% if documentos %}Agregar más{% else %}Certificado, acta, fotos o factura del contratista{% endif %}</label>
+                    <input type="file" name="adjuntos" id="adjuntos" class="form-control" multiple>
+                    <div class="form-text">Puedes elegir varios a la vez. Máximo 15 MB cada uno.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex justify-content-end gap-2 mb-5">
+        <button type="submit" class="btn btn-primary btn-lg">
+            <i class="bi bi-check2-circle me-1"></i>{% if especial %}Guardar cambios{% else %}Crear orden de servicio{% endif %}
+        </button>
+    </div>
+</form>
+
+{{ sedes_por_cliente|json_script:"sedes-por-cliente" }}
+{{ direcciones_clientes|json_script:"direcciones-clientes" }}
+<script>
+(function () {
+    const sedes = JSON.parse(document.getElementById('sedes-por-cliente').textContent);
+    const direcciones = JSON.parse(document.getElementById('direcciones-clientes').textContent);
+    const cliente = document.getElementById('{{ form.cliente.id_for_label }}');
+    const sede = document.getElementById('{{ form.sede_cliente.id_for_label }}');
+    const direccion = document.getElementById('{{ form.direccion.id_for_label }}');
+    // La dirección se propone sola mientras nadie la haya escrito a mano.
+    let propuesta = direccion.value === '' ? '' : null;
+
+    function proponer(valor) {
+        if (propuesta !== null && direccion.value === propuesta) {
+            direccion.value = valor || '';
+            propuesta = direccion.value;
+        }
+    }
+    direccion.addEventListener('input', () => { propuesta = null; });
+
+    function llenarSedes(actual) {
+        const lista = sedes[cliente.value] || [];
+        sede.innerHTML = '<option value="">' + (lista.length ? 'Sin sede' : 'Este cliente no tiene sedes') + '</option>';
+        for (const s of lista) {
+            const op = new Option(s.nombre, s.id);
+            op.dataset.direccion = s.direccion;
+            if (String(s.id) === String(actual)) op.selected = true;
+            sede.add(op);
+        }
+        sede.disabled = !lista.length;
+    }
+    cliente.addEventListener('change', () => {
+        llenarSedes('');
+        proponer(direcciones[cliente.value]);
+    });
+    sede.addEventListener('change', () => {
+        const op = sede.selectedOptions[0];
+        proponer((op && op.dataset.direccion) || direcciones[cliente.value]);
+    });
+    llenarSedes(sede.dataset.actual);
+
+    // Lo que le queda a SOLMED, mientras se escriben los valores.
+    const cobro = document.getElementById('{{ form.valor_cliente.id_for_label }}');
+    const pago = document.getElementById('{{ form.valor_contratista.id_for_label }}');
+    const salida = document.getElementById('diferencia');
+    const pesos = new Intl.NumberFormat('es-CO', {maximumFractionDigits: 0});
+    function diferencia() {
+        if (cobro.value === '' || pago.value === '') { salida.textContent = ''; return; }
+        const d = Number(cobro.value) - Number(pago.value);
+        salida.textContent = (d >= 0 ? 'Le quedan a SOLMED: $' : 'Se pierden: $') + pesos.format(Math.abs(d));
+        salida.className = 'mt-3 mb-0 small fw-semibold ' + (d >= 0 ? 'text-success' : 'text-danger');
+    }
+    cobro.addEventListener('input', diferencia);
+    pago.addEventListener('input', diferencia);
+    diferencia();
+})();
+</script>
+{% endblock %}

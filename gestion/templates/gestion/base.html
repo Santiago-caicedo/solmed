@@ -568,7 +568,7 @@
             <ul class="nav-sub collapse {% if en_prov == '/app/proveedores' %}show{% endif %}" id="menuProveedores">
                 {% if acceso.proveedores.ver %}
                 <li>
-                    <a href="{% url 'gestion:lista_dispositores' %}" class="nav-link {% if en_prov == '/app/proveedores' and en_gen != '/app/proveedores/generales' %}active{% endif %}">
+                    <a href="{% url 'gestion:lista_dispositores' %}" class="nav-link {% if en_prov == '/app/proveedores' and en_gen != '/app/proveedores/generales' and en_gen != '/app/proveedores/contratis' %}active{% endif %}">
                         <i class="bi bi-recycle"></i>Disposición final
                     </a>
                 </li>
@@ -577,6 +577,11 @@
                 <li>
                     <a href="{% url 'gestion:lista_proveedores' %}" class="nav-link {% if en_gen == '/app/proveedores/generales' %}active{% endif %}">
                         <i class="bi bi-briefcase"></i>Otros proveedores
+                    </a>
+                </li>
+                <li>
+                    <a href="{% url 'gestion:lista_contratistas' %}" class="nav-link {% if en_gen == '/app/proveedores/contratis' %}active{% endif %}">
+                        <i class="bi bi-person-gear"></i>Contratistas
                     </a>
                 </li>
                 {% endif %}
