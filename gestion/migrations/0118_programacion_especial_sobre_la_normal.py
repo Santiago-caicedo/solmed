@@ -1,23 +1,11 @@
 # Programación especial rehecha sobre la programación normal (dic-2026): el
 # contratista va en la programación y en el recorrido (que ya puede ir sin
-# vehículo), y desaparece el modelo aparte de la 0117.
+# vehículo). Va en tres migraciones porque Postgres no deja mezclar cambios de
+# tablas y de datos en una sola: 0118 agrega los campos, 0119 pasa las órdenes
+# hechas con la versión anterior (0117) y 0120 quita el modelo viejo.
 
 import django.db.models.deletion
 from django.db import migrations, models
-
-
-def sin_especiales_viejas(apps, schema_editor):
-    """
-    Las órdenes hechas con el formulario anterior (0117) no tienen recorrido
-    ni acta: no hay cómo pasarlas solas al esquema nuevo. Si existe alguna, se
-    detiene aquí en vez de borrarla sin avisar.
-    """
-    ProgramacionEspecial = apps.get_model('gestion', 'ProgramacionEspecial')
-    numeros = list(ProgramacionEspecial.objects.values_list('orden_id', flat=True))
-    if numeros:
-        raise RuntimeError(
-            "Hay órdenes creadas con la programación especial anterior "
-            f"({', '.join(map(str, numeros))}). Hay que rehacerlas antes de migrar.")
 
 
 class Migration(migrations.Migration):
@@ -27,9 +15,12 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.RunPython(sin_especiales_viejas, migrations.RunPython.noop),
-        migrations.DeleteModel(
-            name='ProgramacionEspecial',
+        # El modelo viejo suelta el nombre «programaciones» del contratista,
+        # que pasa a la programación.
+        migrations.AlterField(
+            model_name='programacionespecial',
+            name='contratista',
+            field=models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='+', to='gestion.contratista'),
         ),
         migrations.AddField(
             model_name='programacion',
