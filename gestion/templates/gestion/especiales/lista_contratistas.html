@@ -42,7 +42,7 @@
                             {% else %}<span class="text-muted">—</span>{% endif %}
                         </td>
                         <td class="text-center">
-                            {% if c.n_ordenes %}<a href="{% url 'gestion:lista_especiales' %}?contratista={{ c.pk }}" class="badge bg-primary text-decoration-none">{{ c.n_ordenes }}</a>
+                            {% if c.n_ordenes %}<a href="{% url 'gestion:lista_programaciones' %}?tipo=especial&amp;contratista={{ c.pk }}" class="badge bg-primary text-decoration-none">{{ c.n_ordenes }}</a>
                             {% else %}<span class="text-muted">0</span>{% endif %}
                         </td>
                         <td class="text-center">

@@ -43,14 +43,21 @@
             <div>
                 <div class="form-group-inline"><label>Fecha:</label><input type="text" value="{{ recorrido.fecha_recorrido|date:'d/m/Y' }}" readonly></div>
                 <div class="form-group-inline"><label>Dirección:</label><input type="text" value="{{ recorrido.orden.direccion_servicio }}" readonly></div>
+                {% if recorrido.contratista_id %}
+                {# Programación especial: el contratista sale como funcionario. #}
+                <div class="form-group-inline"><label>Funcionario:</label><input type="text" value="{{ recorrido.contratista.razon_social }}" readonly></div>
+                {% else %}
                 <div class="form-group-inline"><label>Equipo:</label><input type="text" value="{{ recorrido.vehiculo.marca }}" readonly></div>
                 <div class="form-group-inline"><label>Conductor:</label><input type="text" value="{{ recorrido.vehiculo.conductor_asignado.get_full_name|default:'' }}" readonly></div>
+                {% endif %}
             </div>
             <div>
                 <div class="form-group-inline"><label>Empresa:</label><input type="text" value="{{ recorrido.orden.cliente.nombre }}" readonly></div>
                 <div class="form-group-inline"><label>Tel.:</label><input type="text" value="{{ recorrido.orden.cliente.telefono }}" readonly></div>
+                {% if not recorrido.contratista_id %}
                 <div class="form-group-inline"><label>Placa:</label><input type="text" value="{{ recorrido.vehiculo.placa }}" readonly></div>
                 <div class="form-group-inline"><label>Auxiliar 1:</label>{{ form.auxiliar1 }}</div>
+                {% endif %}
             </div>
         </div>
 

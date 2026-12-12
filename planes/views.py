@@ -124,7 +124,7 @@ def _servicios_del_dia(fecha):
     actas = {a.recorrido_id: a for a in Manifiesto.objects.filter(
         recorrido__fecha_recorrido=fecha)}
     for r in recorridos:
-        servicio = {'orden': r.orden_id, 'placa': r.vehiculo.placa,
+        servicio = {'orden': r.orden_id, 'placa': r.placa,
                     'cliente': r.orden.cliente.nombre,
                     'horas': _horario_de(r, actas.get(r.pk))}
         for persona_id in (r.conductor_id, r.ayudante_id, r.ayudante2_id):

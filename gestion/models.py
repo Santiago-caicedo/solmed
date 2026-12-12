@@ -569,10 +569,6 @@ class OrdenServicio(models.Model):
         """
         programacion = getattr(self, 'programacion_origen', None)
         if programacion is None:
-            # La programación especial (contratista) solo guarda la sede.
-            especial = getattr(self, 'programacion_especial', None)
-            if especial is not None and especial.sede_cliente_id:
-                return especial.sede_cliente.nombre
             return ''
         if programacion.tercero_id:
             return programacion.tercero.nombre
@@ -727,7 +723,14 @@ class Recorrido(models.Model):
     ]
     # Cada recorrido pertenece a una orden de servicio
     orden = models.ForeignKey(OrdenServicio, on_delete=models.CASCADE, related_name='recorridos')
-    vehiculo = models.ForeignKey(Vehiculo, on_delete=models.PROTECT, related_name='recorridos')
+    # Sin vehículo solo cuando el servicio lo presta un CONTRATISTA
+    # (programación especial, dic-2026): entonces va `contratista` y no hay
+    # conductor ni ayudantes.
+    vehiculo = models.ForeignKey(Vehiculo, on_delete=models.PROTECT, related_name='recorridos',
+                                 null=True, blank=True)
+    contratista = models.ForeignKey(
+        'Contratista', on_delete=models.PROTECT, null=True, blank=True,
+        related_name='recorridos')
 
     conductor = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -775,13 +778,19 @@ class Recorrido(models.Model):
         return f"Recorrido del {self.fecha_recorrido} para Orden #{self.orden.numero_orden}"
 
     @property
+    def placa(self):
+        """La placa del vehículo; '' en el de un contratista (no lleva vehículo)."""
+        return self.vehiculo.placa if self.vehiculo_id else ''
+
+    @property
     def responsable_empresa(self):
         """
         Nombre del RESPONSABLE SOLMED del acta: es el conductor asignado. El
-        conductor no lo escribe; se copia al manifiesto al cerrarlo.
+        conductor no lo escribe; se copia al manifiesto al cerrarlo. En el
+        servicio de un contratista es el contratista (sale como funcionario).
         """
         if self.conductor is None:
-            return ''
+            return self.contratista.razon_social if self.contratista_id else ''
         return self.conductor.get_full_name() or self.conductor.username
 
     @property
@@ -1005,6 +1014,11 @@ class Manifiesto(models.Model):
         self.estado_firma = 'PENDIENTE_FIRMA'
         self.token_publico = uuid.uuid4()
         self.save()
+        # El de un contratista se había cerrado con la firma: vuelve a quedar abierto.
+        recorrido = self.recorrido
+        if recorrido.contratista_id and recorrido.estado == 'COMPLETADO':
+            recorrido.estado = 'PROGRAMADO'
+            recorrido.save()
         return registro
 
 
@@ -1705,6 +1719,13 @@ class Programacion(models.Model):
         Tercero, on_delete=models.PROTECT, null=True, blank=True,
         related_name='programaciones', verbose_name="Tercero del cliente"
     )
+    # PROGRAMACIÓN ESPECIAL (dic-2026): el servicio lo presta un contratista.
+    # Es una programación como cualquier otra, sin cuadrillas: al generar la
+    # orden su recorrido va a nombre del contratista y sin vehículo.
+    contratista = models.ForeignKey(
+        'Contratista', on_delete=models.PROTECT, null=True, blank=True,
+        related_name='programaciones', verbose_name="Contratista que presta el servicio"
+    )
     direccion = models.CharField(
         max_length=255, blank=True,
         help_text="Se arrastra a la orden al convertir. Si se deja vacío se usa la dirección del cliente."
@@ -2008,12 +2029,20 @@ class Programacion(models.Model):
 
     @property
     def puede_convertirse(self):
-        """Se puede generar la orden si no tiene una, no está cancelada y hay al menos una cuadrilla con vehículo."""
+        """
+        Se puede generar la orden si no tiene una, no está cancelada y hay al
+        menos una cuadrilla con vehículo (o, en la especial, un contratista).
+        """
         return (
             self.orden_id is None
             and self.estado in ('BORRADOR', 'CONFIRMADA')
-            and self.cuadrillas.filter(vehiculo__isnull=False).exists()
+            and (self.es_especial or self.cuadrillas.filter(vehiculo__isnull=False).exists())
         )
+
+    @property
+    def es_especial(self):
+        """Programación especial: el servicio lo presta un contratista."""
+        return self.contratista_id is not None
 
     def direccion_del_servicio(self):
         """
@@ -2037,12 +2066,13 @@ class Programacion(models.Model):
             return self.orden
 
         cuadrillas = list(self.cuadrillas.filter(vehiculo__isnull=False))
-        if not cuadrillas:
+        if not cuadrillas and not self.es_especial:
             raise ValueError("La programación no tiene ninguna cuadrilla con vehículo asignado.")
 
         # Los cursos exigidos se vuelven a comprobar aquí: la vigencia pudo
         # vencerse entre la creación de la programación y la generación de la orden.
-        problemas = self.incumplimientos_cursos(solo_con_vehiculo=True)
+        # (La especial no lleva personal de SOLMED: no hay cursos que revisar.)
+        problemas = [] if self.es_especial else self.incumplimientos_cursos(solo_con_vehiculo=True)
         if problemas:
             detalle = "; ".join(
                 f"{c.ayudante.get_full_name() or c.ayudante.username} {' y '.join(motivos)}"
@@ -2085,6 +2115,11 @@ class Programacion(models.Model):
             # Los puntos con registro fotográfico quedan ANCLADOS a la orden:
             # es ahí donde el conductor sube cada foto.
             orden.puntos_registro.set(self.puntos_registro.all())
+            if self.es_especial:
+                # Un solo recorrido, a nombre del contratista y sin vehículo:
+                # así lleva su acta y su firma como cualquier otro servicio.
+                Recorrido.objects.create(orden=orden, contratista=self.contratista,
+                                         fecha_recorrido=self.fecha)
             for c in cuadrillas:
                 Recorrido.objects.create(
                     orden=orden,
@@ -3759,15 +3794,16 @@ class FirmaReglamento(models.Model):
 
 
 # ============================================================
-#  PROGRAMACIÓN ESPECIAL: el servicio lo presta un CONTRATISTA (dic-2026)
+#  CONTRATISTAS (programación especial, dic-2026)
 # ============================================================
 
 class Contratista(models.Model):
     """
     Empresa o persona externa que presta un servicio a un cliente de SOLMED
-    en su nombre (pedido de Santiago, dic-2026). Es una lista APARTE de los
-    proveedores generales y de los de disposición final: solo se usa en la
-    programación especial.
+    (pedido de Santiago, dic-2026). Se elige en la PROGRAMACIÓN ESPECIAL en
+    lugar del personal y el vehículo; en el acta sale como «Funcionario»: el
+    cliente no debe saber que el servicio lo hizo un contratista. Es una lista
+    aparte de los proveedores generales y de los de disposición final.
     """
     razon_social = models.CharField(max_length=200, verbose_name="Nombre o razón social")
     nit = models.CharField(max_length=30, blank=True, verbose_name="NIT / cédula")
@@ -3788,62 +3824,3 @@ class Contratista(models.Model):
 
     def __str__(self):
         return self.razon_social
-
-
-class ProgramacionEspecial(models.Model):
-    """
-    Una orden de servicio que NO presta SOLMED sino un contratista. Se crea
-    aparte de la programación normal para no mezclarlas: no lleva conductor,
-    vehículo, recorrido, acta, conciliación ni disposición. Genera de una vez
-    su OrdenServicio (mismo consecutivo), que entra a facturación, a la lista
-    de órdenes y al tablero de gerencia como cualquier otra.
-
-    Lo que se le cobra al cliente vive en `orden.valor_servicio` (de ahí sale
-    el precio sugerido al preliquidar); aquí, lo que se le paga al contratista.
-    """
-    orden = models.OneToOneField(
-        OrdenServicio, on_delete=models.CASCADE, related_name='programacion_especial')
-    contratista = models.ForeignKey(
-        Contratista, on_delete=models.PROTECT, related_name='programaciones')
-    fecha = models.DateField(verbose_name="Fecha del servicio")
-    sede_cliente = models.ForeignKey(
-        'Sede', on_delete=models.PROTECT, null=True, blank=True,
-        related_name='programaciones_especiales', verbose_name="Sede")
-    valor_contratista = models.DecimalField(
-        max_digits=14, decimal_places=2, null=True, blank=True,
-        verbose_name="Lo que se le paga al contratista")
-    creado_por = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
-        related_name='programaciones_especiales')
-    fecha_creacion = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        ordering = ['-orden_id']
-        verbose_name = "Programación especial"
-        verbose_name_plural = "Programaciones especiales"
-
-    def __str__(self):
-        return f"Programación especial #{self.orden_id} - {self.contratista}"
-
-    @property
-    def valor_cliente(self):
-        return self.orden.valor_servicio
-
-    @property
-    def diferencia(self):
-        """Lo que le queda a SOLMED: lo cobrado menos lo pagado al contratista."""
-        if self.valor_contratista is None:
-            return None
-        return (self.orden.valor_servicio or 0) - self.valor_contratista
-
-
-def fecha_servicio_expr(prefijo=''):
-    """
-    La fecha en que se prestó una orden, para anotar consultas: la del primer
-    recorrido y, si no tiene (programación especial, la hace un contratista),
-    la de su programación especial. `prefijo` = 'orden__' desde LineaFactura.
-    """
-    from django.db.models import Min
-    from django.db.models.functions import Coalesce
-    return Coalesce(Min(f'{prefijo}recorridos__fecha_recorrido'),
-                    Min(f'{prefijo}programacion_especial__fecha'))

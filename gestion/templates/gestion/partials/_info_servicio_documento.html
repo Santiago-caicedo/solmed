@@ -43,6 +43,12 @@
                     <td style="width: 38%;"><span class="lbl">Fecha:</span> {{ recorrido.fecha_recorrido|date:"d-m-Y" }}</td>
                     <td style="width: 62%;" colspan="2"><span class="lbl">Dirección del servicio:</span> {{ orden.direccion_servicio }}</td>
                 </tr>
+                {# Programación especial: el contratista sale como funcionario, sin vehículo ni auxiliares (el cliente no debe saber que es un contratista). #}
+                {% if recorrido.contratista_id %}
+                <tr>
+                    <td colspan="3"><span class="lbl">Funcionario:</span> {{ recorrido.contratista.razon_social }}</td>
+                </tr>
+                {% else %}
                 <tr>
                     <td><span class="lbl">Equipo:</span> {{ recorrido.vehiculo.modelo }}</td>
                     <td><span class="lbl">Marca:</span> {{ recorrido.vehiculo.marca }}</td>
@@ -53,6 +59,7 @@
                     <td><span class="lbl">Ayudante 1:</span> {{ recorrido.ayudante.get_full_name|default:'' }}</td>
                     <td><span class="lbl">Ayudante 2:</span> {{ recorrido.ayudante2.get_full_name|default:'' }}</td>
                 </tr>
+                {% endif %}
             </table>
         </div>
 

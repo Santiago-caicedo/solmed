@@ -907,6 +907,7 @@ class ProgramacionForm(forms.ModelForm):
             'exige_curso_alturas',
             'exige_curso_confinados',
             'nombre_contacto_recibe',
+            'contratista',
         ] + list(Programacion.CAMPOS_INSTRUCCIONES_ACTA)
         widgets = {
             'fecha': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}, format='%Y-%m-%d'),
@@ -925,6 +926,7 @@ class ProgramacionForm(forms.ModelForm):
             # Las casillas de los puntos las pinta la plantilla (dependen del
             # cliente elegido y se crean ahí mismo); el widget recibe lo marcado.
             'puntos_registro': forms.CheckboxSelectMultiple,
+            'contratista': forms.Select(attrs={'class': 'form-select'}),
             'responsable_sg': forms.Select(attrs={'class': 'form-select'}),
             'requiere_disposicion_final': forms.Select(attrs={'class': 'form-select'}),
             'dispositor_final': forms.Select(attrs={'class': 'form-select'}),
@@ -935,8 +937,19 @@ class ProgramacionForm(forms.ModelForm):
             'transporte_tipo': forms.Select(attrs={'class': 'form-select form-select-sm'}),
         }
 
-    def __init__(self, *args, usuario=None, **kwargs):
+    def __init__(self, *args, usuario=None, especial=False, **kwargs):
         super().__init__(*args, **kwargs)
+        # Programación especial (dic-2026): el contratista reemplaza al
+        # personal y al vehículo, y es obligatorio. En la normal no va.
+        if especial:
+            from .models import Contratista
+            actual = self.instance.contratista_id
+            self.fields['contratista'].queryset = Contratista.objects.filter(
+                Q(activo=True) | Q(pk=actual)).order_by('razon_social')
+            self.fields['contratista'].required = True
+            self.fields['contratista'].empty_label = '--- Elige el contratista ---'
+        else:
+            del self.fields['contratista']
         # Cartera (oct-2026): la asesora solo programa a SUS clientes.
         if usuario is not None:
             self.fields['cliente'].queryset = clientes_de(usuario).order_by('nombre')

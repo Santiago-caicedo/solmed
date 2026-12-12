@@ -148,6 +148,14 @@ en el número pedido y las que estorben se corren un puesto.
 
                         {# --- Personal asignado --- #}
                         <div class="rc-personal">
+                            {% if recorrido.contratista %}
+                            {# Programación especial: lo presta un contratista (en el acta sale como funcionario). #}
+                            <a href="{% url 'gestion:lista_contratistas' %}" class="rc-persona" title="Contratista que presta el servicio">
+                                <i class="bi bi-person-gear"></i>
+                                <span>{{ recorrido.contratista.razon_social }}</span>
+                                <small>contratista</small>
+                            </a>
+                            {% else %}
                             {% for persona, es_conductor in recorrido.personas_asignadas %}
                             <a href="{% url 'gestion:ficha_persona' persona.pk %}" class="rc-persona" title="Ver expediente">
                                 <i class="bi {% if es_conductor %}bi-person-badge{% else %}bi-person{% endif %}"></i>
@@ -158,6 +166,7 @@ en el número pedido y las que estorben se corren un puesto.
                             {% empty %}
                             <span class="text-muted small"><i class="bi bi-person-dash me-1"></i>Sin personal asignado</span>
                             {% endfor %}
+                            {% endif %}
                             {% if recorrido.va_sin_ayudante %}
                             <span class="rc-persona" title="Así se programó el servicio">
                                 <i class="bi bi-person-dash"></i>
@@ -307,6 +316,8 @@ en el número pedido y las que estorben se corren un puesto.
                                     </a>
                                 {% endif %}
                             </div>
+                            {% if not recorrido.contratista_id %}
+                            {# Sin vehículo ni conductor no hay preoperacional ni encuesta de cierre: la firma del cliente cierra el servicio. #}
                             <div class="rc-doc">
                                 <span class="rc-doc-label">Preoperacional</span>
                                 {% if recorrido.preoperacional %}
@@ -334,6 +345,7 @@ en el número pedido y las que estorben se corren un puesto.
                                     <span class="text-muted small">Disponible al firmar el acta de servicio</span>
                                 {% endif %}
                             </div>
+                            {% endif %}
                         </div>
                     </div>
                     {% endfor %}

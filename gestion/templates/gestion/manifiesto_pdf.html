@@ -140,6 +140,12 @@
                 <td style="width: 31%;"><span class="lbl">Tel.:</span> {{ recorrido.orden.cliente.telefono }}</td>
                 <td style="width: 31%;"><span class="lbl">Nit:</span> {{ recorrido.orden.cliente.identificacion }}</td>
             </tr>
+            {# Programación especial: el contratista sale como funcionario, sin vehículo ni auxiliares (el cliente no debe saber que es un contratista). #}
+            {% if recorrido.contratista_id %}
+            <tr>
+                <td colspan="3"><span class="lbl">Funcionario:</span> {{ recorrido.contratista.razon_social }}</td>
+            </tr>
+            {% else %}
             <tr>
                 <td><span class="lbl">Equipo:</span> {{ recorrido.vehiculo.modelo }}</td>
                 <td><span class="lbl">Marca:</span> {{ recorrido.vehiculo.marca }}</td>
@@ -155,6 +161,7 @@
                 <td><span class="lbl">Auxiliar 1:</span> {{ manifiesto.auxiliar1|default:"Sin ayudante" }}</td>
                 <td><span class="lbl">Auxiliar 2:</span> {{ manifiesto.auxiliar2|default:"Sin ayudante" }}</td>
             </tr>
+            {% endif %}
         </table>
     </div>
 

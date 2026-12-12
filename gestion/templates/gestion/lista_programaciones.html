@@ -23,18 +23,23 @@
         Programación especial (dic-2026): la orden la presta un contratista.
         Va aparte para no mezclarla con las normales.
         {% endcomment %}
-        <a href="{% url 'gestion:crear_especial' %}" class="btn btn-outline-primary">
+        <a href="{% url 'gestion:crear_especial' %}" class="btn {% if tipo == 'especial' %}btn-primary{% else %}btn-outline-primary{% endif %}">
             <i class="bi bi-person-gear me-1"></i> Programación especial
         </a>
         {% endif %}
     </div>
 </div>
 
+{% if tipo == 'especial' %}
+{% include 'gestion/especiales/_pestanas.html' with activa='especiales' %}
+{% else %}
 {% include 'gestion/especiales/_pestanas.html' with activa='normales' %}
+{% endif %}
 
 <div class="card shadow mb-4">
     <div class="card-body">
         <form method="get" action="{% url 'gestion:lista_programaciones' %}" class="row g-3 align-items-end">
+            {% if tipo %}<input type="hidden" name="tipo" value="{{ tipo }}">{% endif %}
             <div class="col-md-10">
                 <label for="estado" class="form-label">Estado</label>
                 <select name="estado" id="estado" class="form-select">
@@ -61,7 +66,7 @@
                         <th>Cliente</th>
                         <th>Fecha</th>
                         <th>Hora servicio</th>
-                        <th>Cuadrillas</th>
+                        <th>{% if tipo == 'especial' %}Contratista{% else %}Cuadrillas{% endif %}</th>
                         <th>Estado</th>
                         <th class="text-end">Acciones</th>
                     </tr>
@@ -80,7 +85,7 @@
                         <td>{{ p.cliente.nombre }}{% if p.sede %} <span class="text-muted">/ {{ p.sede }}</span>{% endif %}</td>
                         <td>{{ p.fecha|date:"d/m/Y" }}</td>
                         <td>{% if p.hora_servicio %}{{ p.hora_servicio|time:"H:i" }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
-                        <td><span class="badge bg-secondary">{{ p.cuadrillas.count }}</span></td>
+                        <td>{% if p.contratista %}{{ p.contratista }}{% else %}<span class="badge bg-secondary">{{ p.cuadrillas.count }}</span>{% endif %}</td>
                         <td>
                             <span class="badge {% if p.estado == 'CONVERTIDA' %}bg-success{% elif p.estado == 'CONFIRMADA' %}bg-info{% elif p.estado == 'CANCELADA' %}bg-secondary{% else %}bg-warning text-dark{% endif %}">
                                 {{ p.get_estado_display }}

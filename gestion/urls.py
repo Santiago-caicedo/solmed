@@ -182,11 +182,7 @@ urlpatterns = [
     path('programaciones/', views.ListaProgramacionesView.as_view(), name='lista_programaciones'),
     path('programaciones/nueva/', views.CrearProgramacionView.as_view(), name='crear_programacion'),
     # Programación especial (dic-2026): el servicio lo presta un contratista.
-    # La ficha y la edición van por el número de la orden.
-    path('programaciones/especiales/', especiales.ListaProgramacionesEspecialesView.as_view(), name='lista_especiales'),
-    path('programaciones/especiales/nueva/', especiales.CrearProgramacionEspecialView.as_view(), name='crear_especial'),
-    path('programaciones/especiales/<int:pk>/', especiales.DetalleProgramacionEspecialView.as_view(), name='detalle_especial'),
-    path('programaciones/especiales/<int:pk>/editar/', especiales.EditarProgramacionEspecialView.as_view(), name='editar_especial'),
+    path('programaciones/especial/nueva/', views.CrearProgramacionEspecialView.as_view(), name='crear_especial'),
     # Tablero: el tiempo laborado de cada persona en el mes, semanal vs. dominical (oct-2026).
     path('tablero/tiempo-laborado/', views.TiempoLaboradoView.as_view(), name='tiempo_laborado'),
     path('programaciones/<int:pk>/editar/', views.ActualizarProgramacionView.as_view(), name='actualizar_programacion'),
