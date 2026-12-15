@@ -88,7 +88,7 @@
         .recargos th { color: #2C4D9E; font-size: 6.4pt; text-transform: uppercase; letter-spacing: .5px; }
         .recargos .dia { text-align: left; color: #2C4D9E; font-weight: bold; }
         .recargos .tot td, .recargos .tot th { border-top: 0.9px solid #C9D6EE; font-weight: bold; }
-        .recargos .nota { text-align: left; color: #55637A; font-size: 6.2pt; padding-top: 3px; }
+        .recargos-nota { color: #55637A; font-size: 6.2pt; padding: 2px 6px 4px 6px; }
 
         /* ---- Mapa del periodo: una casilla por día ---- */
         .mapa { padding: 6px 7px 3px 7px; }
@@ -232,13 +232,14 @@
         </table>
         {% with r=horas.recargos %}
         <table class="recargos">
+            <colgroup><col style="width: 40%"><col style="width: 20%"><col style="width: 20%"><col style="width: 20%"></colgroup>
             <tr><th class="dia">Horas por día y jornada</th><th>Diurnas</th><th>Nocturnas</th><th>Total</th></tr>
             {% for f in r.filas %}
             <tr><td class="dia">{{ f.nombre }}</td><td>{{ f.diurnas|default:"0 h" }}</td><td>{{ f.nocturnas|default:"0 h" }}</td><td>{{ f.total|default:"0 h" }}</td></tr>
             {% endfor %}
             <tr class="tot"><td class="dia">Total</td><td>{{ r.diurnas|default:"0 h" }}</td><td>{{ r.nocturnas|default:"0 h" }}</td><td>{{ horas.total|default:"0 h" }}</td></tr>
-            <tr><td class="nota" colspan="4">Nocturnas: de {{ r.nocturno_desde }} a 6:00 a. m. (recargo del {{ r.recargo_nocturno }} %). Domingos y festivos de Colombia: recargo del {{ r.recargo_dominical }} %; de noche se suman los dos. Los descuentos se restan de las horas diurnas.</td></tr>
         </table>
+        <div class="recargos-nota">Nocturnas: de {{ r.nocturno_desde }} a 6:00 a. m. (recargo del {{ r.recargo_nocturno }} %). Domingos y festivos de Colombia: recargo del {{ r.recargo_dominical }} %; de noche se suman los dos. Los descuentos se restan de las horas diurnas.</div>
         {% endwith %}
     </div>
 
