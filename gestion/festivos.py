@@ -76,3 +76,66 @@ def jornada_maxima_semanal(fecha):
         if fecha >= desde:
             return horas
     return 48
+
+
+# ------------------------------------------------------------------
+#  Recargos (dic-2026, pedido de la clienta): las horas trabajadas se
+#  separan en diurnas y nocturnas, y en lunes a sábado, domingos y festivos.
+# ------------------------------------------------------------------
+
+# Trabajo nocturno (art. 160 del CST): de 9:00 p. m. a 6:00 a. m.; la Ley 2466
+# de 2025 lo adelantó a las 7:00 p. m. desde el 25 de diciembre de 2025.
+NOCTURNO_DESDE_LAS_19 = datetime.date(2025, 12, 25)
+FIN_NOCTURNO = 6
+RECARGO_NOCTURNO = 35
+
+# Recargo dominical y festivo (Ley 2466 de 2025): sube por etapas cada 1 de julio.
+RECARGO_DOMINICAL = [
+    (datetime.date(2027, 7, 1), 100),
+    (datetime.date(2026, 7, 1), 90),
+    (datetime.date(2025, 7, 1), 80),
+]
+
+
+def inicio_nocturno(fecha):
+    """La hora (0-23) en que empieza el trabajo nocturno ese día."""
+    return 19 if fecha >= NOCTURNO_DESDE_LAS_19 else 21
+
+
+def recargo_dominical(fecha):
+    """El porcentaje de recargo por trabajar un domingo o festivo en esa fecha."""
+    for desde, porcentaje in RECARGO_DOMINICAL:
+        if fecha >= desde:
+            return porcentaje
+    return 75
+
+
+def tipo_de_dia(fecha):
+    """'festivos', 'domingos' u 'ordinarias' (lunes a sábado que no es festivo)."""
+    if es_festivo(fecha):
+        return 'festivos'
+    return 'domingos' if fecha.weekday() == 6 else 'ordinarias'
+
+
+def repartir_minutos(dia_cero, desde, hasta, cuentas):
+    """
+    Suma a `cuentas[(tipo de día, 'diurnas'|'nocturnas')]` los minutos del
+    tramo [desde, hasta), contados desde la medianoche de `dia_cero`. Cada
+    minuto es del día del calendario en que cae: un servicio del sábado que
+    pasa la medianoche ya trabaja en domingo.
+    """
+    m = desde
+    while m < hasta:
+        n_dia, minuto = divmod(m, 24 * 60)
+        fecha = dia_cero + datetime.timedelta(days=n_dia)
+        noche = inicio_nocturno(fecha) * 60
+        if minuto < FIN_NOCTURNO * 60:
+            corte, jornada = FIN_NOCTURNO * 60, 'nocturnas'
+        elif minuto < noche:
+            corte, jornada = noche, 'diurnas'
+        else:
+            corte, jornada = 24 * 60, 'nocturnas'
+        hasta_aqui = min(hasta, n_dia * 24 * 60 + corte)
+        clave = (tipo_de_dia(fecha), jornada)
+        cuentas[clave] = cuentas.get(clave, 0) + hasta_aqui - m
+        m = hasta_aqui

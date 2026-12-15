@@ -7565,6 +7565,73 @@ class CentroControlHorasTrabajadasTests(BaseCRM):
         self.assertEqual(libro['Actividades']['F2'].value, '16:00–17:00')
         self.assertEqual(libro['Actividades']['G2'].value, '1 h')
 
+    # --- Recargos (dic-2026): diurnas, nocturnas, domingos y festivos ---
+
+    def servicio_el(self, fecha, salida, llegada, descuento=0, motivo=''):
+        self.recorrido.fecha_recorrido = fecha
+        self.recorrido.descuento_conductor_min = descuento
+        self.recorrido.descuento_conductor_motivo = motivo
+        self.recorrido.save()
+        self.dia = fecha
+        self.acta(salida, llegada)
+        return self.horas().context['horas']['recargos']
+
+    @staticmethod
+    def tabla(recargos):
+        return {f['tipo']: (f['diurnas_min'], f['nocturnas_min']) for f in recargos['filas']}
+
+    def test_las_horas_despues_de_las_7_pm_son_nocturnas(self):
+        r = self.servicio_el(datetime.date(2026, 12, 7), datetime.time(17, 0), datetime.time(23, 30))
+        self.assertEqual(self.tabla(r)['ordinarias'], (120, 270))
+        self.assertEqual(r['nocturnas'], '4 h 30 min')
+        self.assertEqual((r['recargo_nocturno'], r['recargo_dominical']), (35, 90))
+        respuesta = self.horas()
+        self.assertContains(respuesta, 'Nocturnas')
+        self.assertContains(respuesta, 'de 7:00 p. m. a 6:00 a. m.')
+
+    def test_el_sabado_que_pasa_la_medianoche_trabaja_en_domingo(self):
+        r = self.servicio_el(datetime.date(2026, 12, 12), datetime.time(22, 0), datetime.time(2, 0))
+        tabla = self.tabla(r)
+        self.assertEqual(tabla['ordinarias'], (0, 120))
+        self.assertEqual(tabla['domingos'], (0, 120))
+        self.assertEqual(r['dominicales'], '2 h')
+
+    def test_el_festivo_de_colombia_se_separa(self):
+        # 8 de diciembre, Inmaculada Concepción (martes en 2026).
+        r = self.servicio_el(datetime.date(2026, 12, 8), datetime.time(8, 0), datetime.time(12, 0))
+        self.assertEqual(self.tabla(r)['festivos'], (240, 0))
+        self.assertEqual(self.tabla(r)['ordinarias'], (0, 0))
+
+    def test_el_almuerzo_se_resta_de_las_diurnas_y_el_reparto_cuadra(self):
+        r = self.servicio_el(datetime.date(2026, 12, 7), datetime.time(5, 0), datetime.time(14, 0),
+                             descuento=60, motivo='Almuerzo')
+        self.assertEqual(self.tabla(r)['ordinarias'], (420, 60))
+        horas = self.horas().context['horas']
+        self.assertEqual(horas['total'], '8 h')
+        self.assertEqual(sum(a + b for a, b in self.tabla(r).values()), horas['minutos'])
+
+    def test_antes_de_la_ley_2466_la_noche_empezaba_a_las_9_pm(self):
+        from gestion.festivos import recargo_dominical, repartir_minutos
+        cuentas = {}
+        martes = datetime.date(2025, 11, 4)     # el lunes 3 fue festivo (Todos los Santos)
+        repartir_minutos(martes, 19 * 60, 22 * 60, cuentas)
+        self.assertEqual(cuentas, {('ordinarias', 'diurnas'): 120, ('ordinarias', 'nocturnas'): 60})
+        self.assertEqual(recargo_dominical(martes), 80)
+        self.assertEqual(recargo_dominical(datetime.date(2027, 7, 1)), 100)
+
+    def test_el_pdf_y_el_excel_llevan_los_recargos(self):
+        from openpyxl import load_workbook
+        self.servicio_el(datetime.date(2026, 12, 13), datetime.time(18, 0), datetime.time(21, 0))
+        params = {'anio': 2026, 'mes': 12}
+        pdf = self.client.get(reverse('gestion:centro_control_pdf', args=[self.conductor.pk]), params)
+        self.assertEqual(pdf.status_code, 200)
+        excel = self.client.get(reverse('gestion:centro_control_excel', args=[self.conductor.pk]), params)
+        resumen = {f[0]: f[1] for f in load_workbook(io.BytesIO(excel.content))['Resumen'].iter_rows(values_only=True)}
+        self.assertEqual(resumen['Horas domingos · diurnas'], '1 h')
+        self.assertEqual(resumen['Horas domingos · nocturnas'], '2 h')
+        self.assertEqual(resumen['Total horas nocturnas'], '2 h')
+        self.assertEqual(resumen['Total horas dominicales y festivas'], '3 h')
+
 
 # ============================================================
 #  OBSERVACIONES PARA EL AYUDANTE

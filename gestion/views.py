@@ -6765,7 +6765,14 @@ def _horas_trabajadas(inicio, fin, servicios, asignaciones, novedades, hoy):
       13:08 a 16:38) le quita ese tiempo al trabajo con el que se cruza (caso
       real, 22-oct: un mantenimiento de 07:26 a 17:25 tapaba el permiso).
     Las dos cosas se anotan en el registro, junto al cruce.
+
+    Recargos (dic-2026, pedido de la clienta): lo que cuenta se reparte en
+    horas diurnas y nocturnas de lunes a sábado, domingos y festivos, minuto
+    a minuto según el calendario de Colombia (festivos.py). Un descuento,
+    como el almuerzo, sale primero de las horas diurnas de ese registro. El
+    reparto siempre suma el total.
     """
+    from .festivos import repartir_minutos, tipo_de_dia
     registros = []
     for s in servicios:
         registros.append({'fecha': s['recorrido'].fecha_recorrido, 'minutos': s['minutos'],
@@ -6817,8 +6824,12 @@ def _horas_trabajadas(inicio, fin, servicios, asignaciones, novedades, hoy):
     por_dia, por_mes, dias = {}, {}, set()
     fin_tramo = fecha_tramo = None
     almorzo = set()     # días en que ya se descontó un almuerzo
+    recargos = {}       # (tipo de día, 'diurnas'|'nocturnas') -> minutos
     for r in sorted(tramos, key=lambda r: (r['ini'], -r['fin'])):
+        # El pedazo de tiempo que este registro trae de nuevo.
+        tramo_nuevo = max(r['ini'], fin_tramo if fin_tramo is not None else r['ini'])
         if fin_tramo is None or r['ini'] > fin_tramo:
+            tramo_nuevo = r['ini']
             fecha_tramo, fin_tramo = r['fecha'], r['fin']
             nuevo_desde = r['ini']
             aporte = r['minutos']
@@ -6855,6 +6866,8 @@ def _horas_trabajadas(inicio, fin, servicios, asignaciones, novedades, hoy):
             notas.append("El almuerzo de ese día ya se descontó en otro registro: aquí no se resta")
         neto = aporte - min(descuento, aporte)
         total += neto
+        _repartir_recargos(inicio, tramo_nuevo, r['fin'], ausencias, neto,
+                           tipo_de_dia(r['fecha']), recargos, repartir_minutos)
         por_lista[r['lista']] += neto
         por_dia[fecha_tramo] += neto
         clave = (fecha_tramo.year, fecha_tramo.month)
@@ -6890,6 +6903,73 @@ def _horas_trabajadas(inicio, fin, servicios, asignaciones, novedades, hoy):
         'promedio_dia': _texto_horas(round(total / len(dias))) if dias else '',
         'sin_hora': sin_hora,
         'por_mes': meses,
+        'recargos': _tabla_recargos(recargos, fin),
+    }
+
+
+def _repartir_recargos(inicio, desde, hasta, ausencias, neto, tipo, recargos, repartir_minutos):
+    """
+    Reparte los `neto` minutos que un registro aportó: el tramo [desde, hasta)
+    sin las ausencias que lo pisan, y lo que sobre (el descuento) sale de las
+    horas diurnas, primero las del tipo de día del registro.
+    """
+    pedazos = [(desde, hasta)] if hasta > desde else []
+    for a_ini, a_fin, _ in ausencias:
+        quedan = []
+        for p_ini, p_fin in pedazos:
+            if a_fin <= p_ini or a_ini >= p_fin:
+                quedan.append((p_ini, p_fin))
+                continue
+            if p_ini < a_ini:
+                quedan.append((p_ini, a_ini))
+            if a_fin < p_fin:
+                quedan.append((a_fin, p_fin))
+        pedazos = quedan
+    cuentas = {}
+    for p_ini, p_fin in pedazos:
+        repartir_minutos(inicio, p_ini, p_fin, cuentas)
+    sobra = sum(cuentas.values()) - neto
+    orden = [(tipo, 'diurnas')] + [(t, 'diurnas') for t in ('ordinarias', 'domingos', 'festivos') if t != tipo]
+    orden += [(tipo, 'nocturnas')] + [(t, 'nocturnas') for t in ('ordinarias', 'domingos', 'festivos') if t != tipo]
+    for clave in orden:
+        if sobra <= 0:
+            break
+        quita = min(sobra, cuentas.get(clave, 0))
+        if quita:
+            cuentas[clave] -= quita
+            sobra -= quita
+    if sobra < 0:       # no debería pasar: lo que falte va a las diurnas del registro
+        cuentas[(tipo, 'diurnas')] = cuentas.get((tipo, 'diurnas'), 0) - sobra
+    for clave, minutos in cuentas.items():
+        recargos[clave] = recargos.get(clave, 0) + minutos
+
+
+def _tabla_recargos(recargos, fin):
+    """Las horas por tipo de día y jornada, con los recargos de ley vigentes al cierre del periodo."""
+    from .festivos import RECARGO_NOCTURNO, inicio_nocturno, recargo_dominical
+    filas = []
+    for tipo, nombre in (('ordinarias', 'Lunes a sábado'), ('domingos', 'Domingos'),
+                         ('festivos', 'Festivos')):
+        diurnas = recargos.get((tipo, 'diurnas'), 0)
+        nocturnas = recargos.get((tipo, 'nocturnas'), 0)
+        filas.append({'tipo': tipo, 'nombre': nombre,
+                      'diurnas_min': diurnas, 'nocturnas_min': nocturnas,
+                      'diurnas': _texto_horas(diurnas), 'nocturnas': _texto_horas(nocturnas),
+                      'total': _texto_horas(diurnas + nocturnas)})
+    nocturnas = sum(f['nocturnas_min'] for f in filas)
+    diurnas = sum(f['diurnas_min'] for f in filas)
+    dominicales = sum(f['diurnas_min'] + f['nocturnas_min'] for f in filas if f['tipo'] != 'ordinarias')
+    hora = inicio_nocturno(fin)
+    return {
+        'filas': filas,
+        'diurnas': _texto_horas(diurnas),
+        'nocturnas': _texto_horas(nocturnas),
+        'nocturnas_min': nocturnas,
+        'dominicales': _texto_horas(dominicales),
+        'dominicales_min': dominicales,
+        'recargo_nocturno': RECARGO_NOCTURNO,
+        'recargo_dominical': recargo_dominical(fin),
+        'nocturno_desde': f"{hora - 12}:00 p. m.",
     }
 
 
@@ -7235,6 +7315,15 @@ class CentroControlExcelView(AdministradorRequiredMixin, View):
             ('Días con horas', datos['horas']['dias']),
             ('Promedio por día', datos['horas']['promedio_dia'] or '—'),
             ('Registros sin hora completa', datos['horas']['sin_hora']),
+            ('', ''),
+            *[(f"Horas {f['nombre'].lower()} · {jornada}", f[jornada] or '0 h')
+              for f in datos['horas']['recargos']['filas'] for jornada in ('diurnas', 'nocturnas')],
+            ('Total horas nocturnas', datos['horas']['recargos']['nocturnas'] or '0 h'),
+            ('Total horas dominicales y festivas', datos['horas']['recargos']['dominicales'] or '0 h'),
+            ('Horario nocturno', f"{datos['horas']['recargos']['nocturno_desde']} a 6:00 a. m. "
+                                 f"(recargo {datos['horas']['recargos']['recargo_nocturno']} %)"),
+            ('Recargo dominical y festivo', f"{datos['horas']['recargos']['recargo_dominical']} %"),
+            ('', ''),
             *[(f"Horas · {m['nombre']}", m['texto'] or '0 h')
               for m in datos['horas']['por_mes']],
         ]

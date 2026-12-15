@@ -42,6 +42,13 @@
 .cc-barras .barra{ height:.55rem; border-radius:99px; background:var(--panel-2); overflow:hidden; }
 .cc-barras .barra span{ display:block; height:100%; background:var(--brand-600); border-radius:99px; }
 .cc-barras .t{ font-family:var(--mono); color:var(--ink-2); text-align:right; }
+.cc-recargos{ width:100%; margin-top:1rem; font-size:.85rem; border-collapse:collapse; }
+.cc-recargos th, .cc-recargos td{ padding:.3rem .5rem; border-bottom:1px solid var(--line); }
+.cc-recargos thead th{ font-weight:500; color:var(--ink-3); font-size:.78rem; }
+.cc-recargos td.h, .cc-recargos th.h{ text-align:right; font-family:var(--mono); white-space:nowrap; }
+.cc-recargos tbody th{ font-weight:500; color:var(--ink-2); }
+.cc-recargos tfoot th, .cc-recargos tfoot td{ border-bottom:0; font-weight:600; color:var(--ink); }
+.cc-recargos .cero{ color:var(--ink-3); }
 </style>
 
 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
@@ -184,6 +191,31 @@
                     {% endfor %}
                 </div>
                 {% endif %}
+                {% with r=horas.recargos %}
+                <table class="cc-recargos" aria-label="Horas diurnas, nocturnas, dominicales y festivas">
+                    <thead>
+                        <tr><th scope="col">Día</th><th scope="col" class="h">Diurnas</th><th scope="col" class="h">Nocturnas</th><th scope="col" class="h">Total</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for f in r.filas %}
+                        <tr>
+                            <th scope="row">{{ f.nombre }}</th>
+                            <td class="h{% if not f.diurnas_min %} cero{% endif %}">{{ f.diurnas|default:"0 h" }}</td>
+                            <td class="h{% if not f.nocturnas_min %} cero{% endif %}">{{ f.nocturnas|default:"0 h" }}</td>
+                            <td class="h">{{ f.total|default:"0 h" }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                    <tfoot>
+                        <tr><th scope="row">Total</th><td class="h">{{ r.diurnas|default:"0 h" }}</td><td class="h">{{ r.nocturnas|default:"0 h" }}</td><td class="h">{{ horas.total|default:"0 h" }}</td></tr>
+                    </tfoot>
+                </table>
+                <div class="form-text mt-2">
+                    Nocturnas: de {{ r.nocturno_desde }} a 6:00 a. m. (recargo del {{ r.recargo_nocturno }} %).
+                    Domingos y festivos de Colombia: recargo del {{ r.recargo_dominical }} %; si son de noche, se suman los dos recargos.
+                    Un descuento (como el almuerzo) se resta de las horas diurnas.
+                </div>
+                {% endwith %}
             </div>
         </div>
         <div class="form-text mt-3">
