@@ -55,6 +55,17 @@ novedades, fotos_pedidas, url, url_boton, fecha_limite.
             </td>
         </tr>
 
+        {# ============ AVISO DE CAMBIO (novedad de la orden) ============ #}
+        {% if aviso_cambio %}
+        <tr>
+            <td style="padding:14px 28px 0;">
+                <div style="font-family:Arial,Helvetica,sans-serif; font-size:13px; color:#111A24; background-color:#FFF4E0; border:1px solid #F0D49A; border-radius:8px; padding:12px 14px; line-height:1.55;">
+                    <strong>Es un cambio en la programación.</strong> Motivo: {{ aviso_cambio }}
+                </div>
+            </td>
+        </tr>
+        {% endif %}
+
         {# ============ DATOS DEL SERVICIO ============ #}
         <tr>
             <td style="padding:16px 28px 4px;">

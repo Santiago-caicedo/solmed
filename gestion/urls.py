@@ -2,7 +2,7 @@
 from django.urls import path
 from django.views.generic import RedirectView
 
-from . import aprobacion, cotizaciones, especiales, gastos, gerencia, reglamento, views, visitas
+from . import aprobacion, cotizaciones, especiales, gastos, gerencia, novedades_orden, reglamento, views, visitas
 
 app_name = 'gestion'
 
@@ -238,6 +238,8 @@ urlpatterns = [
     # Las casillas de lo que un ASESOR puede hacer (nov-2026, ver gestion/accesos.py).
     path('personal/<int:pk>/accesos/', views.GestionarAccesosView.as_view(), name='accesos_persona'),
     path('personal/<int:pk>/eliminar/', views.EliminarPersonaView.as_view(), name='eliminar_persona'),
+    # Novedad de la orden (dic-2026): cambio de vehículo, conductor o ayudantes con aviso al personal.
+    path('ordenes/<int:pk>/novedad/', novedades_orden.RegistrarNovedadOrdenView.as_view(), name='registrar_novedad_orden'),
     path('documento-personal/<int:pk>/eliminar/', views.EliminarDocumentoPersonalView.as_view(), name='eliminar_documento_personal'),
     path('documento-personal/<int:pk>/vigencia/', views.ActualizarVigenciaDocumentoView.as_view(), name='vigencia_documento_personal'),
 

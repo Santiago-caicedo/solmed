@@ -27,11 +27,55 @@
         {% endfor %}{% endif %}
     </div>
     {% if acceso.ordenes.editar %}
-    <a href="{% url 'gestion:actualizar_orden' orden.pk %}" class="btn btn-primary">
-        <i class="bi bi-pencil-square me-1"></i> Editar orden / recorrido
-    </a>
+    <div class="d-flex gap-2 flex-wrap">
+        {% if puede_novedad %}
+        <a href="{% url 'gestion:registrar_novedad_orden' orden.pk %}" class="btn btn-outline-primary"
+           title="Cambiar el vehículo, el conductor o los ayudantes y avisarle al personal">
+            <i class="bi bi-arrow-left-right me-1"></i> Registrar novedad
+        </a>
+        {% endif %}
+        <a href="{% url 'gestion:actualizar_orden' orden.pk %}" class="btn btn-primary">
+            <i class="bi bi-pencil-square me-1"></i> Editar orden / recorrido
+        </a>
+    </div>
     {% endif %}
 </div>
+
+{# Novedades de la orden (dic-2026): cada cambio de vehículo o personal, con su rastro. #}
+{% if novedades_orden %}
+<div class="card shadow mb-4">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="mb-0"><i class="bi bi-arrow-left-right me-1"></i>Novedades de la orden</h5>
+        <span class="text-muted small">{{ novedades_orden|length }} registrada{{ novedades_orden|length|pluralize }}</span>
+    </div>
+    <div class="card-body">
+        {% for n in novedades_orden %}
+        <div class="{% if not forloop.last %}border-bottom pb-3 mb-3{% endif %}">
+            <div class="small text-muted mb-1">
+                {{ n.fecha|date:"d/m/Y H:i" }} · registrada por {{ n.registrada_por.get_full_name|default:n.registrada_por.username }}
+            </div>
+            <div class="mb-1">
+                {% for c in n.cambios %}
+                <div><strong>{{ c.que }}:</strong> <span class="text-muted text-decoration-line-through">{{ c.antes }}</span> <i class="bi bi-arrow-right"></i> {{ c.ahora }}</div>
+                {% endfor %}
+            </div>
+            <div class="mb-1"><strong>Motivo:</strong> {{ n.motivo }}</div>
+            {% if n.instrucciones_entran %}<div class="mb-1"><strong>Instrucciones a quienes entran:</strong> {{ n.instrucciones_entran }}</div>{% endif %}
+            {% for a in n.avisos %}
+            <div class="small">
+                {% if a.enviado %}<i class="bi bi-envelope-check text-success me-1"></i>{% else %}<i class="bi bi-envelope-x text-danger me-1"></i>{% endif %}
+                {{ a.nombre }} ({{ a.papel }}):
+                {% if a.enviado %}avisado por correo{% else %}sin avisar{% if a.detalle %} · {{ a.detalle }}{% endif %}{% endif %}{% if a.papel == 'sale' and a.instrucciones %} · instrucciones: «{{ a.instrucciones }}»{% endif %}
+            </div>
+            {% endfor %}
+            {% if n.preoperacional_anterior %}
+            <div class="small mt-1"><a href="{{ n.preoperacional_anterior.url }}" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf me-1"></i>Preoperacional que se había llenado antes del cambio</a></div>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
 
 {% if acceso.ordenes.numero %}
 {% comment %}

@@ -3260,6 +3260,10 @@ class OrdenServicioDetailView(AsesorRequiredMixin, DetailView):
         # Formulario para subir documentos (los recorridos vienen de la
         # programación: aquí no se añaden).
         context['form_documento'] = DocumentoOrdenForm()
+        # Novedades de la orden (dic-2026): cambios de vehículo o personal.
+        from .novedades_orden import puede_registrar_novedad
+        context['puede_novedad'] = puede_registrar_novedad(self.object)[0]
+        context['novedades_orden'] = self.object.novedades_orden.select_related('registrada_por')
         # Disposición del residuo: el estado vive en la orden. Los
         # administradores pueden corregirlo a mano desde aquí.
         context['disposicion'] = self.object.disposicion_vigente
@@ -5824,6 +5828,8 @@ def _lineas_correo_servicio(ctx):
         f"Hola {ctx['nombre']},", "",
         f"Se te asignó {ctx.get('que') or 'un servicio'} para el {p.fecha.strftime('%d/%m/%Y')}.", "",
     ]
+    if ctx.get('aviso_cambio'):
+        lineas += [f"Es un cambio en la programación. Motivo: {ctx['aviso_cambio']}", ""]
     for etiqueta, valor in ctx['detalles']:
         lineas.append(f"{etiqueta}: {valor}")
     # El ayudante solo recibe su hora, su lugar y sus fotos.
@@ -5865,8 +5871,9 @@ def _enviar_correo_servicio(ctx, correo):
     mensaje.send(fail_silently=False)
 
 
-def _correo_ayudante(request, cuadrilla, slot):
+def _correo_ayudante(request, cuadrilla, slot, extra=None):
     """
+    `extra` añade o cambia datos del correo (p. ej. el aviso de una novedad de la orden).
     Arma y envía el correo del ayudante del slot con su enlace personal (token).
     Sirve para el envío inicial de la programación y para reenviarlo después.
     Devuelve (enviado, aviso); aviso explica por qué no se pudo enviar.
@@ -5903,11 +5910,12 @@ def _correo_ayudante(request, cuadrilla, slot):
                       if datos['fotos_pedidas'] else 'Ver mi servicio'),
         'fecha_limite': cuadrilla.fecha_limite_acceso,
     }
+    ctx.update(extra or {})
     _enviar_correo_servicio(ctx, correo)
     return True, None
 
 
-def _correo_conductor(request, cuadrilla, conductor=None):
+def _correo_conductor(request, cuadrilla, conductor=None, extra=None):
     """
     Arma y envía el correo del conductor con el enlace a su servicio en la
     plataforma. `conductor` permite mandárselo a quien está de verdad en el
@@ -5971,7 +5979,7 @@ def _correo_conductor(request, cuadrilla, conductor=None):
         izquierda, derecha = programacion.resumen_checklist()
         filas += [(etiqueta.capitalize(), valor) for etiqueta, valor in izquierda + derecha]
 
-    _enviar_correo_servicio({
+    _enviar_correo_servicio(dict({
         'nombre': nombre,
         'primer_nombre': (conductor.first_name or nombre).split(' ')[0],
         'programacion': programacion,
@@ -5985,7 +5993,7 @@ def _correo_conductor(request, cuadrilla, conductor=None):
                       if sin_plataforma else 'Entra a la plataforma para ver tu servicio'),
         'url_boton': 'Firma del cliente' if sin_plataforma else 'Ver mi servicio',
         'fecha_limite': None,
-    }, correo)
+    }, **(extra or {})), correo)
     return True, None
 
 

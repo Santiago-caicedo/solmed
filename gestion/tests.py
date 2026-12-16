@@ -13555,3 +13555,157 @@ class ProgramacionEspecialTests(BaseCRM):
         self.client.post(reverse('gestion:eliminar_contratista', args=[self.contratista.pk]))
         self.assertTrue(type(self.contratista).objects.filter(pk=self.contratista.pk).exists())
         self.assertEqual(self.client.get(reverse('gestion:lista_contratistas')).status_code, 200)
+
+
+# ============================================================
+#  NOVEDAD DE LA ORDEN
+# ============================================================
+class NovedadDeLaOrdenTests(BaseCRM):
+    """
+    «Registrar novedad» en el expediente (dic-2026, pedido de la clienta):
+    cambia el vehículo, el conductor o los ayudantes de una orden ya
+    programada, le avisa por correo a quien entra, a quien sale (con sus
+    instrucciones) y a quien sigue, y deja el rastro en la orden.
+    """
+
+    def setUp(self):
+        from .models import NovedadOrden
+        self.NovedadOrden = NovedadOrden
+        self.conductor = self.persona('cond_a', 'Conductores', 'Carlos', 'Pérez')
+        self.otro_conductor = self.persona('cond_b', 'Conductores', 'Pedro', 'Gómez')
+        self.ayudante = self.persona('ayu_a', 'Ayudantes', 'Luis', 'Mora')
+        self.otro_ayudante = self.persona('ayu_b', 'Ayudantes', 'Mario', 'Rey')
+        for p in (self.conductor, self.otro_conductor, self.ayudante, self.otro_ayudante):
+            self.con_ss(p)
+        self.camion = self.vehiculo()
+        self.otro_camion = self.vehiculo(placa='ZZZ999')
+        self.asesor = self.persona('asesor1', 'Asesores', 'Ana', 'Ruiz')
+        self.prog = self.programacion(conductor=self.conductor, vehiculo=self.camion,
+                                      ayudante=self.ayudante)
+        self.orden = self.prog.convertir_en_orden(self.asesor)
+        self.recorrido = self.orden.recorridos.first()
+        self.cuadrilla = self.prog.cuadrillas.first()
+        self.url = reverse('gestion:registrar_novedad_orden', args=[self.orden.pk])
+        self.expediente = reverse('gestion:detalle_orden', args=[self.orden.pk])
+        self.entrar(self.persona('jefe', 'Administradores'))
+        mail.outbox.clear()
+
+    def datos(self, **cambios):
+        datos = {'vehiculo': self.camion.pk, 'conductor': self.conductor.pk,
+                 'ayudante': self.ayudante.pk, 'ayudante2': '',
+                 'motivo': 'El camión entró a taller', 'instrucciones_entran': ''}
+        datos.update(cambios)
+        return datos
+
+    def correos_de(self, persona):
+        return [m for m in mail.outbox if m.to == [persona.email]]
+
+    def test_el_boton_sale_en_el_expediente_y_abre_el_formulario(self):
+        self.assertContains(self.client.get(self.expediente), self.url)
+        pantalla = self.client.get(self.url)
+        self.assertContains(pantalla, 'Registrar novedad')
+        self.assertContains(pantalla, f'name="instrucciones_sale_{self.conductor.pk}"')
+
+    def test_cambiar_el_conductor_avisa_al_que_entra_al_que_sale_y_al_que_sigue(self):
+        token_viejo = self.cuadrilla.token_ayudante
+        respuesta = self.client.post(self.url, self.datos(**{
+            'conductor': self.otro_conductor.pk,
+            'instrucciones_entran': 'Recoge las llaves en portería',
+            f'instrucciones_sale_{self.conductor.pk}': 'Preséntate en bodega a las 7:00'}))
+        self.assertRedirects(respuesta, self.expediente)
+        self.recorrido.refresh_from_db()
+        self.cuadrilla.refresh_from_db()
+        self.assertEqual(self.recorrido.conductor, self.otro_conductor)
+        self.assertEqual(self.cuadrilla.conductor, self.otro_conductor)
+        self.assertEqual(self.cuadrilla.token_ayudante, token_viejo, "el ayudante no cambió: su enlace sigue")
+
+        (entra,) = self.correos_de(self.otro_conductor)
+        self.assertIn('ahora vas en el servicio', entra.subject)
+        self.assertIn('El camión entró a taller', entra.body)
+        self.assertIn('Recoge las llaves en portería', entra.body)
+        (sale,) = self.correos_de(self.conductor)
+        self.assertIn('Ya no vas en el servicio', sale.subject)
+        self.assertIn('Preséntate en bodega a las 7:00', sale.body)
+        (sigue,) = self.correos_de(self.ayudante)
+        self.assertIn('Cambio en tu servicio', sigue.subject)
+        self.assertIn('Conductor: Carlos Pérez -> Pedro Gómez', sigue.body)
+
+        novedad = self.NovedadOrden.objects.get(orden=self.orden)
+        self.assertEqual(novedad.cambios, [{'que': 'Conductor', 'antes': 'Carlos Pérez', 'ahora': 'Pedro Gómez'}])
+        self.assertEqual({(a['nombre'], a['papel'], a['enviado']) for a in novedad.avisos},
+                         {('Pedro Gómez', 'entra', True), ('Carlos Pérez', 'sale', True),
+                          ('Luis Mora', 'sigue', True)})
+        pantalla = self.client.get(self.expediente)
+        self.assertContains(pantalla, 'Novedades de la orden')
+        self.assertContains(pantalla, 'Preséntate en bodega a las 7:00')
+
+    def test_cambiar_el_ayudante_le_mata_el_enlace_al_que_sale(self):
+        token_viejo = self.cuadrilla.token_ayudante
+        self.cuadrilla.poner_observacion(1, 'Solo para Luis')
+        self.recorrido.hora_inicio_ayudante = datetime.time(7, 0)
+        self.recorrido.save()
+        self.client.post(self.url, self.datos(ayudante=self.otro_ayudante.pk))
+        self.cuadrilla.refresh_from_db()
+        self.recorrido.refresh_from_db()
+        self.assertEqual(self.recorrido.ayudante, self.otro_ayudante)
+        self.assertNotEqual(self.cuadrilla.token_ayudante, token_viejo)
+        self.assertEqual(self.cuadrilla.ayudante_observacion, '')
+        self.assertIsNone(self.recorrido.hora_inicio_ayudante, "esas horas eran del que salió")
+        self.client.logout()
+        self.assertEqual(self.client.get(
+            reverse('gestion:acceso_ayudante', args=[token_viejo])).status_code, 404)
+        (entra,) = self.correos_de(self.otro_ayudante)
+        self.assertIn(str(self.cuadrilla.token_ayudante), entra.body)
+
+    def test_quitar_al_ayudante_deja_al_conductor_solo(self):
+        self.client.post(self.url, self.datos(ayudante=''))
+        self.cuadrilla.refresh_from_db()
+        self.recorrido.refresh_from_db()
+        self.assertIsNone(self.recorrido.ayudante)
+        self.assertTrue(self.cuadrilla.conductor_solo)
+        self.assertEqual(len(self.correos_de(self.ayudante)), 1)
+
+    def test_cambiar_el_vehiculo_archiva_el_preoperacional_y_pide_uno_nuevo(self):
+        Preoperacional.objects.create(recorrido=self.recorrido, tipo_vehiculo='HINO',
+                                      dictamen='NO_APTO', observaciones='Fuga de aceite',
+                                      diligenciado_por=self.conductor)
+        self.client.post(self.url, self.datos(vehiculo=self.otro_camion.pk))
+        self.recorrido.refresh_from_db()
+        self.assertEqual(self.recorrido.vehiculo, self.otro_camion)
+        self.assertFalse(Preoperacional.objects.filter(recorrido=self.recorrido).exists())
+        novedad = self.NovedadOrden.objects.get(orden=self.orden)
+        self.assertTrue(novedad.preoperacional_anterior)
+        self.assertEqual(novedad.cambios[0], {'que': 'Vehículo', 'antes': 'WHB123', 'ahora': 'ZZZ999'})
+        # Los dos siguen: a los dos se les cuenta el cambio de vehículo.
+        self.assertEqual(len(mail.outbox), 2)
+
+    def test_sin_cambios_o_sin_motivo_no_se_registra(self):
+        respuesta = self.client.post(self.url, self.datos())
+        self.assertContains(respuesta, 'No cambiaste nada')
+        respuesta = self.client.post(self.url, self.datos(conductor=self.otro_conductor.pk, motivo=''))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertFalse(self.NovedadOrden.objects.exists())
+        self.assertEqual(mail.outbox, [])
+
+    def test_el_que_entra_necesita_su_seguridad_social(self):
+        sin_ss = self.persona('cond_c', 'Conductores', 'Saúl', 'Díaz')
+        respuesta = self.client.post(self.url, self.datos(conductor=sin_ss.pk))
+        self.assertContains(respuesta, 'no tiene seguridad social')
+        self.recorrido.refresh_from_db()
+        self.assertEqual(self.recorrido.conductor, self.conductor)
+
+    def test_sin_correo_el_cambio_queda_y_se_avisa_en_pantalla(self):
+        self.otro_conductor.email = ''
+        self.otro_conductor.save()
+        respuesta = self.client.post(self.url, self.datos(conductor=self.otro_conductor.pk), follow=True)
+        self.assertContains(respuesta, 'no tiene correo registrado')
+        novedad = self.NovedadOrden.objects.get(orden=self.orden)
+        self.assertIn(('Pedro Gómez', False), {(a['nombre'], a['enviado']) for a in novedad.avisos})
+
+    def test_con_el_acta_firmada_o_la_orden_cerrada_no_hay_novedad(self):
+        self.orden.estado_orden = 'FINALIZADA'
+        self.orden.save()
+        self.assertNotContains(self.client.get(self.expediente), self.url)
+        respuesta = self.client.post(self.url, self.datos(conductor=self.otro_conductor.pk), follow=True)
+        self.assertContains(respuesta, 'No se puede registrar una novedad')
+        self.assertFalse(self.NovedadOrden.objects.exists())

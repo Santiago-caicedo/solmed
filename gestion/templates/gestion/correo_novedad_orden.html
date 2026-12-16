@@ -1,0 +1,103 @@
+{% comment %}
+Correo de una NOVEDAD DE LA ORDEN (dic-2026) para quien sale del servicio o
+sigue en él. Mismo diseño de marca del correo de programación: tablas y
+estilos en línea. Contexto: primer_nombre, encabezado, titulo, mensaje,
+motivo, cambios [{que, antes, ahora}], instrucciones.
+{% endcomment %}<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ titulo }}</title>
+</head>
+<body style="margin:0; padding:0; background-color:#EDF0F4;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#EDF0F4; padding:24px 12px;">
+<tr><td align="center">
+
+    <table role="presentation" width="600" cellpadding="0" cellspacing="0"
+           style="max-width:600px; width:100%; background-color:#ffffff; border-radius:10px; overflow:hidden; border:1px solid #DCE1E8;">
+        <tr>
+            <td style="background-color:#16222F; padding:22px 28px;">
+                <div style="font-family:Arial,Helvetica,sans-serif; font-size:20px; font-weight:bold; color:#9CBE30; letter-spacing:2px;">
+                    SOLMED <span style="color:#ffffff;">SAS</span>
+                </div>
+                <div style="font-family:Arial,Helvetica,sans-serif; font-size:11px; color:#a7b2be; letter-spacing:2px; text-transform:uppercase; padding-top:4px;">
+                    {{ encabezado }}
+                </div>
+            </td>
+        </tr>
+        <tr>
+            <td style="background-color:#B26A00; padding:10px 28px;">
+                <div style="font-family:Arial,Helvetica,sans-serif; font-size:14px; color:#ffffff; font-weight:bold;">
+                    {{ titulo }}
+                </div>
+            </td>
+        </tr>
+        <tr>
+            <td style="padding:26px 28px 6px;">
+                <div style="font-family:Arial,Helvetica,sans-serif; font-size:17px; color:#111A24; font-weight:bold;">
+                    Hola, {{ primer_nombre }}
+                </div>
+                <div style="font-family:Arial,Helvetica,sans-serif; font-size:14px; color:#51606E; padding-top:6px; line-height:1.5;">
+                    {{ mensaje }}
+                </div>
+            </td>
+        </tr>
+        <tr>
+            <td style="padding:16px 28px 4px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+                       style="border:1px solid #DCE1E8; border-radius:8px;">
+                    {% for c in cambios %}
+                    <tr>
+                        <td style="font-family:Arial,Helvetica,sans-serif; font-size:13px; color:#51606E; padding:9px 14px; border-bottom:1px solid #E9EDF2; width:150px; vertical-align:top;">
+                            {{ c.que }}
+                        </td>
+                        <td style="font-family:Arial,Helvetica,sans-serif; font-size:13px; color:#111A24; padding:9px 14px; border-bottom:1px solid #E9EDF2; vertical-align:top;">
+                            <span style="color:#8A97A5; text-decoration:line-through;">{{ c.antes }}</span>
+                            &nbsp;&rarr;&nbsp; <strong>{{ c.ahora }}</strong>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    <tr>
+                        <td style="font-family:Arial,Helvetica,sans-serif; font-size:13px; color:#51606E; padding:9px 14px; width:150px; vertical-align:top;">
+                            Motivo
+                        </td>
+                        <td style="font-family:Arial,Helvetica,sans-serif; font-size:13px; color:#111A24; font-weight:bold; padding:9px 14px; vertical-align:top;">
+                            {{ motivo|linebreaksbr }}
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+        {% if instrucciones %}
+        <tr>
+            <td style="padding:16px 28px 4px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+                       style="background-color:#e9f1f7; border:1px solid #c2d8e8; border-radius:8px;">
+                    <tr>
+                        <td style="padding:12px 14px;">
+                            <div style="font-family:Arial,Helvetica,sans-serif; font-size:11px; color:#215E8C; text-transform:uppercase; letter-spacing:1px; font-weight:bold; padding-bottom:6px;">
+                                Instrucciones para ti
+                            </div>
+                            <div style="font-family:Arial,Helvetica,sans-serif; font-size:14px; color:#111A24; line-height:1.5;">
+                                {{ instrucciones|linebreaksbr }}
+                            </div>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+        {% endif %}
+        <tr>
+            <td style="padding:22px 28px 24px;">
+                <div style="font-family:Arial,Helvetica,sans-serif; font-size:11px; color:#8A97A5; line-height:1.6; text-align:center; border-top:1px solid #E9EDF2; padding-top:16px;">
+                    Correo automático de la plataforma SOLMED SAS &mdash; si algo no cuadra, avísale a tu coordinador.
+                </div>
+            </td>
+        </tr>
+    </table>
+
+</td></tr>
+</table>
+</body>
+</html>

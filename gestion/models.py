@@ -3824,3 +3824,34 @@ class Contratista(models.Model):
 
     def __str__(self):
         return self.razon_social
+
+
+class NovedadOrden(models.Model):
+    """
+    Un cambio de vehículo, conductor o ayudantes hecho a una orden DESPUÉS de
+    programada (dic-2026, pedido de la clienta), con su motivo, a quién se le
+    avisó y qué instrucciones se le dieron. Es el rastro del cambio: no se
+    edita ni se borra. (No es la «Novedad» del plan de trabajo.)
+    """
+    orden = models.ForeignKey(OrdenServicio, on_delete=models.CASCADE, related_name='novedades_orden')
+    registrada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name='novedades_orden_registradas')
+    fecha = models.DateTimeField(auto_now_add=True)
+    motivo = models.TextField()
+    # [{'que': 'Conductor', 'antes': 'Juan', 'ahora': 'Pedro'}, ...]
+    cambios = models.JSONField(default=list)
+    # [{'nombre', 'papel': 'entra'|'sale'|'sigue', 'enviado', 'detalle', 'instrucciones'}, ...]
+    avisos = models.JSONField(default=list, blank=True)
+    instrucciones_entran = models.TextField(blank=True)
+    # El preoperacional que ya había llenado el conductor anterior (o con el
+    # vehículo anterior): se archiva aquí en PDF y el nuevo llena el suyo.
+    preoperacional_anterior = models.FileField(upload_to='novedades_orden/', blank=True, null=True)
+
+    class Meta:
+        ordering = ['-fecha', '-id']
+        verbose_name = "Novedad de la orden"
+        verbose_name_plural = "Novedades de la orden"
+
+    def __str__(self):
+        return f"Novedad de la orden #{self.orden.numero_orden} ({self.fecha:%d/%m/%Y})"
