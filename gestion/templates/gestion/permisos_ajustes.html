@@ -1,0 +1,113 @@
+{% extends "gestion/base.html" %}
+
+{% block content %}
+{# Ajustes del módulo de permisos (dic-2026): correos fijos de los avisos, antelación y enlaces personales. #}
+{% include 'gestion/partials/_permisos_css.html' %}
+
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <div>
+        <h1 class="mb-1"><i class="bi bi-gear me-2"></i>Ajustes de permisos</h1>
+        <div class="text-muted">A quién le llegan los avisos y cómo entra cada persona a pedir sus permisos.</div>
+    </div>
+    <a href="{% url 'gestion:permisos' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i> Volver a la bandeja</a>
+</div>
+
+<form method="post" class="card shadow mb-4">
+    {% csrf_token %}
+    <input type="hidden" name="accion" value="guardar">
+    <div class="card-header"><h5 class="mb-0"><i class="bi bi-envelope me-1"></i>Correos de los avisos</h5></div>
+    <div class="card-body p-4">
+        <p class="pm-ayuda">Escribe uno o varios correos en cada casilla, separados por coma. Si una casilla queda vacía, ese aviso no sale.</p>
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label for="pm-c-nomina" class="form-label">Jefe directo / nómina</label>
+                <textarea name="correos_nomina" id="pm-c-nomina" class="form-control {% if errores.nomina %}is-invalid{% endif %}" rows="2">{{ ajustes.correos_nomina }}</textarea>
+                {% if errores.nomina %}<div class="invalid-feedback">{{ errores.nomina }}</div>{% endif %}
+                <div class="form-text">Reciben todas las solicitudes, los soportes y las respuestas.</div>
+            </div>
+            <div class="col-md-4">
+                <label for="pm-c-siso" class="form-label">Área SISO</label>
+                <textarea name="correos_siso" id="pm-c-siso" class="form-control {% if errores.siso %}is-invalid{% endif %}" rows="2">{{ ajustes.correos_siso }}</textarea>
+                {% if errores.siso %}<div class="invalid-feedback">{{ errores.siso }}</div>{% endif %}
+                <div class="form-text">Reciben la alerta inmediata de cada accidente laboral.</div>
+            </div>
+            <div class="col-md-4">
+                <label for="pm-c-comercial" class="form-label">Área comercial</label>
+                <textarea name="correos_comercial" id="pm-c-comercial" class="form-control {% if errores.comercial %}is-invalid{% endif %}" rows="2">{{ ajustes.correos_comercial }}</textarea>
+                {% if errores.comercial %}<div class="invalid-feedback">{{ errores.comercial }}</div>{% endif %}
+                <div class="form-text">Reciben el aviso para reasignar cuando la persona tenía servicio.</div>
+            </div>
+            <div class="col-md-4">
+                <label for="pm-dias" class="form-label">Días de antelación de un permiso programado</label>
+                <input type="number" name="dias_antelacion" id="pm-dias" min="0" max="30" class="form-control {% if errores.dias %}is-invalid{% endif %}" style="max-width:120px" value="{{ ajustes.dias_antelacion }}">
+                {% if errores.dias %}<div class="invalid-feedback">{{ errores.dias }}</div>{% endif %}
+                <div class="form-text">No aplica a urgencias, accidentes ni a lo que registra la oficina.</div>
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary mt-3"><i class="bi bi-save me-1"></i>Guardar ajustes</button>
+    </div>
+</form>
+
+<div class="card shadow">
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <h5 class="mb-0"><i class="bi bi-link-45deg me-1"></i>Enlaces personales</h5>
+        {% if sin_usuario %}
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="enviar_todos">
+            <button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-send me-1"></i>Enviar el enlace a quienes no tienen usuario ({{ sin_usuario }})</button>
+        </form>
+        {% endif %}
+    </div>
+    <div class="card-body">
+        <p class="pm-ayuda">Quien tiene usuario pide sus permisos desde el menú «Mis permisos». Quien no, entra con este enlace, que no pide contraseña. Si un enlace se filtra, cámbialo: el anterior deja de servir.</p>
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead class="table-light">
+                    <tr><th>Persona</th><th>Cargo</th><th>Cómo entra</th><th>Enlace</th><th class="text-end">Acciones</th></tr>
+                </thead>
+                <tbody>
+                    {% for p in personas %}
+                    <tr>
+                        <td class="fw-semibold">{{ p.nombre }}<small class="text-muted d-block fw-normal">{{ p.persona.email|default:"Sin correo" }}</small></td>
+                        <td>{{ p.cargo }}</td>
+                        <td>{% if p.con_usuario %}Con su usuario{% else %}<span class="pm-estado e-REPORTADO">Con enlace</span>{% endif %}</td>
+                        <td style="min-width:260px">
+                            {% if p.enlace %}
+                            <div class="input-group input-group-sm">
+                                <input type="text" class="form-control mono" readonly value="{{ p.url }}" aria-label="Enlace de {{ p.nombre }}" id="pm-enlace-{{ p.persona.pk }}">
+                                <button type="button" class="btn btn-outline-secondary pm-copiar" data-de="pm-enlace-{{ p.persona.pk }}"><i class="bi bi-clipboard"></i> Copiar</button>
+                            </div>
+                            {% if p.enlace.enviado_en %}<small class="text-muted">Enviado el {{ p.enlace.enviado_en|date:"d/m/Y H:i" }}</small>{% endif %}
+                            {% else %}<span class="text-muted">Sin enlace todavía</span>{% endif %}
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <form method="post" class="d-inline">
+                                {% csrf_token %}
+                                <input type="hidden" name="persona" value="{{ p.persona.pk }}">
+                                {% if not p.enlace %}<button type="submit" name="accion" value="crear" class="btn btn-sm btn-outline-secondary">Crear enlace</button>{% endif %}
+                                <button type="submit" name="accion" value="enviar" class="btn btn-sm btn-outline-primary" {% if not p.persona.email %}disabled title="No tiene correo registrado"{% endif %}><i class="bi bi-send"></i> Enviar</button>
+                                {% if p.enlace %}<button type="submit" name="accion" value="cambiar" class="btn btn-sm btn-outline-danger" title="El enlace actual deja de servir">Cambiar</button>{% endif %}
+                            </form>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="5" class="text-center text-muted py-4">No hay personal activo registrado.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+document.querySelectorAll('.pm-copiar').forEach(function (boton) {
+    boton.addEventListener('click', function () {
+        var campo = document.getElementById(boton.getAttribute('data-de'));
+        campo.select();
+        (navigator.clipboard ? navigator.clipboard.writeText(campo.value) : Promise.reject()).catch(function () { document.execCommand('copy'); });
+        boton.innerHTML = '<i class="bi bi-check2"></i> Copiado';
+    });
+});
+</script>
+{% endblock %}

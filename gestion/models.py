@@ -3855,3 +3855,268 @@ class NovedadOrden(models.Model):
 
     def __str__(self):
         return f"Novedad de la orden #{self.orden.numero_orden} ({self.fecha:%d/%m/%Y})"
+
+
+# ============================================================
+#  PERMISOS, NOVEDADES Y SOPORTES DEL PERSONAL (dic-2026)
+# ============================================================
+class AjustesPermisos(models.Model):
+    """
+    Una sola fila: a qué correos van los avisos del módulo de permisos
+    (decisión de Santiago: correos fijos, no por rol) y con cuántos días de
+    antelación se pide un permiso programado.
+    """
+    correos_nomina = models.TextField(
+        blank=True, verbose_name="Correos de jefe directo / nómina",
+        help_text="Reciben todas las solicitudes y reportes.")
+    correos_siso = models.TextField(
+        blank=True, verbose_name="Correos del área SISO",
+        help_text="Reciben la alerta inmediata de los accidentes laborales.")
+    correos_comercial = models.TextField(
+        blank=True, verbose_name="Correos del área comercial",
+        help_text="Reciben el aviso cuando la persona tenía un servicio programado.")
+    dias_antelacion = models.PositiveSmallIntegerField(
+        default=3, verbose_name="Días de antelación de un permiso programado")
+
+    class Meta:
+        verbose_name = "Ajustes de permisos"
+        verbose_name_plural = "Ajustes de permisos"
+
+    def __str__(self):
+        return "Ajustes del módulo de permisos"
+
+    @classmethod
+    def actuales(cls):
+        return cls.objects.order_by('pk').first() or cls.objects.create()
+
+    @staticmethod
+    def _lista(texto):
+        import re
+        return [c for c in re.split(r'[\s,;]+', texto or '') if c]
+
+    def lista(self, area):
+        """Los correos de un área ('nomina', 'siso', 'comercial'), ya separados."""
+        return self._lista(getattr(self, f'correos_{area}'))
+
+
+class EnlacePermisos(models.Model):
+    """
+    El enlace personal, sin contraseña, con el que una persona pide permisos
+    y sigue sus solicitudes (los ayudantes y los «Conductor - Ayudante» no
+    tienen usuario). Quien tenga el enlace actúa como esa persona: si se
+    filtra, la oficina lo cambia y el anterior deja de servir.
+    """
+    usuario = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='enlace_permisos')
+    token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    enviado_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Enlace personal de permisos"
+        verbose_name_plural = "Enlaces personales de permisos"
+
+    def __str__(self):
+        return f"Enlace de permisos de {self.usuario.get_full_name() or self.usuario.username}"
+
+
+class SolicitudPermiso(models.Model):
+    """
+    Un permiso pedido o una novedad reportada por una persona del equipo.
+    Tres caminos: el permiso PROGRAMADO espera aprobación; la URGENCIA y el
+    ACCIDENTE laboral se reportan de inmediato, sin aprobación previa, y
+    quedan sujetos al soporte posterior. No toca el plan de trabajo ni las
+    horas trabajadas (decisión de Santiago: módulos separados).
+    """
+    MODALIDAD_CHOICES = [
+        ('PROGRAMADO', 'Permiso programado'),
+        ('URGENCIA', 'Urgencia / calamidad / luto'),
+        ('ACCIDENTE', 'Accidente laboral'),
+    ]
+    TIPO_CHOICES = [
+        ('ACCIDENTE_LABORAL', 'Accidente laboral'),
+        ('URGENCIA_MEDICA', 'Urgencia médica / EPS'),
+        ('CITA_MEDICA', 'Cita médica'),
+        ('ESCOLAR', 'Obligaciones escolares (acudiente)'),
+        ('LUTO', 'Luto'),
+        ('CALAMIDAD', 'Calamidad doméstica'),
+        ('CITACION_JUDICIAL', 'Citación judicial / sufragio'),
+        ('PERMISO_PERSONAL', 'Permiso personal'),
+    ]
+    # Qué tipos caben en cada camino.
+    TIPOS_POR_MODALIDAD = {
+        'PROGRAMADO': ('CITA_MEDICA', 'ESCOLAR', 'CITACION_JUDICIAL', 'PERMISO_PERSONAL'),
+        'URGENCIA': ('URGENCIA_MEDICA', 'CALAMIDAD', 'LUTO'),
+        'ACCIDENTE': ('ACCIDENTE_LABORAL',),
+    }
+    ESTADO_CHOICES = [
+        ('PENDIENTE', 'Pendiente de aprobación'),
+        ('REPORTADO', 'Reportado'),
+        ('ACLARACION', 'Devuelto para aclarar'),
+        ('APROBADO', 'Aprobado'),
+        ('NEGADO', 'Negado'),
+        ('CERRADO', 'Cerrado'),
+    ]
+    CLASIFICACION_CHOICES = [
+        ('REMUNERADO', 'Remunerado'),
+        ('NO_REMUNERADO', 'No remunerado'),
+    ]
+    # Lo que se le propone a quien aprueba; la decisión es suya.
+    CLASIFICACION_SUGERIDA = {
+        'ACCIDENTE_LABORAL': 'REMUNERADO', 'LUTO': 'REMUNERADO', 'CALAMIDAD': 'REMUNERADO',
+        'CITACION_JUDICIAL': 'REMUNERADO', 'PERMISO_PERSONAL': 'NO_REMUNERADO',
+    }
+    ABIERTOS = ('PENDIENTE', 'REPORTADO', 'ACLARACION', 'APROBADO')
+
+    persona = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='solicitudes_permiso')
+    modalidad = models.CharField(max_length=12, choices=MODALIDAD_CHOICES)
+    tipo = models.CharField(max_length=20, choices=TIPO_CHOICES)
+    fecha_inicio = models.DateField()
+    fecha_fin = models.DateField()
+    hora_inicio = models.TimeField(null=True, blank=True)
+    hora_fin = models.TimeField(null=True, blank=True)
+    observaciones = models.TextField(blank=True)
+    # La casilla «estoy programado para un servicio»: avisa a comercial.
+    tenia_servicio = models.BooleanField(default=False)
+    estado = models.CharField(max_length=12, choices=ESTADO_CHOICES)
+    # A qué estado vuelve cuando el trabajador responde una aclaración.
+    estado_antes_aclaracion = models.CharField(max_length=12, blank=True)
+    clasificacion = models.CharField(max_length=14, choices=CLASIFICACION_CHOICES, blank=True)
+    # Se cerró sin soporte válido: nómina valida el descuento del dominical.
+    sin_soporte_valido = models.BooleanField(default=False)
+    nota_decision = models.TextField(blank=True)
+    decidida_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name='permisos_decididos')
+    decidida_en = models.DateTimeField(null=True, blank=True)
+    # Vacío = la registró la propia persona (con su usuario o con su enlace).
+    registrada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name='permisos_registrados')
+    creada = models.DateTimeField(auto_now_add=True)
+
+    # Gestión SISO del accidente laboral.
+    furat_radicado = models.CharField(max_length=60, blank=True, verbose_name="N.º de radicado del FURAT")
+    indicaciones_siso = models.TextField(blank=True, verbose_name="Indicaciones al trabajador")
+    indicaciones_enviadas_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-creada', '-id']
+        verbose_name = "Solicitud de permiso"
+        verbose_name_plural = "Solicitudes de permiso"
+
+    def __str__(self):
+        return f"{self.get_tipo_display()} — {self.persona_nombre} ({self.fecha_inicio:%d/%m/%Y})"
+
+    @property
+    def persona_nombre(self):
+        return self.persona.get_full_name() or self.persona.username
+
+    @property
+    def abierta(self):
+        return self.estado in self.ABIERTOS
+
+    @property
+    def es_accidente(self):
+        return self.modalidad == 'ACCIDENTE'
+
+    @property
+    def requiere_aprobacion(self):
+        return self.modalidad == 'PROGRAMADO'
+
+    @property
+    def dias(self):
+        return (self.fecha_fin - self.fecha_inicio).days + 1
+
+    @property
+    def duracion(self):
+        """«4 horas», «1 h 30 min», «1 día» o «3 días», para leer de un vistazo."""
+        if self.dias == 1 and self.hora_inicio and self.hora_fin:
+            minutos = ((self.hora_fin.hour * 60 + self.hora_fin.minute)
+                       - (self.hora_inicio.hour * 60 + self.hora_inicio.minute))
+            if minutos > 0:
+                horas, resto = divmod(minutos, 60)
+                if not resto:
+                    return f"{horas} hora{'s' if horas != 1 else ''}"
+                return f"{horas} h {resto} min" if horas else f"{resto} min"
+        return f"{self.dias} día{'s' if self.dias != 1 else ''}"
+
+    @property
+    def cuando(self):
+        """«17/12/2026 · 09:00 a 13:00» o «17/12/2026 al 18/12/2026»."""
+        if self.dias == 1:
+            texto = f"{self.fecha_inicio:%d/%m/%Y}"
+            if self.hora_inicio and self.hora_fin:
+                texto += f" · {self.hora_inicio:%H:%M} a {self.hora_fin:%H:%M}"
+            return texto
+        return f"{self.fecha_inicio:%d/%m/%Y} al {self.fecha_fin:%d/%m/%Y}"
+
+    @property
+    def clasificacion_sugerida(self):
+        return self.clasificacion or self.CLASIFICACION_SUGERIDA.get(self.tipo, '')
+
+    def soportes_de(self, momento):
+        return [s for s in self.soportes.all() if s.momento == momento]
+
+    @property
+    def soportes_antes(self):
+        return self.soportes_de('ANTES')
+
+    @property
+    def soportes_despues(self):
+        return self.soportes_de('DESPUES')
+
+    def anotar(self, texto, usuario=None, autor='', interno=False):
+        """Deja un paso en el historial del caso. `interno` = el trabajador no lo ve."""
+        if not autor:
+            autor = (usuario.get_full_name() or usuario.username) if usuario else 'Sistema'
+        return EventoPermiso.objects.create(solicitud=self, usuario=usuario, autor=autor,
+                                            texto=texto, interno=interno)
+
+
+class SoportePermiso(models.Model):
+    """Un archivo del caso: el soporte de ANTES (permiso programado) o el de DESPUÉS / foto de evidencia."""
+    MOMENTO_CHOICES = [('ANTES', 'Soporte antes'), ('DESPUES', 'Soporte después / evidencia')]
+    EXTENSIONES = ('.pdf', '.jpg', '.jpeg', '.png', '.webp')
+    PESO_MAXIMO = 5 * 1024 * 1024
+
+    solicitud = models.ForeignKey(SolicitudPermiso, on_delete=models.CASCADE, related_name='soportes')
+    momento = models.CharField(max_length=8, choices=MOMENTO_CHOICES)
+    archivo = models.FileField(upload_to='permisos/%Y/%m/')
+    nombre = models.CharField(max_length=160)
+    subido_por = models.CharField(max_length=160)
+    subido_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['subido_en', 'id']
+        verbose_name = "Soporte de permiso"
+        verbose_name_plural = "Soportes de permisos"
+
+    def __str__(self):
+        return f"{self.nombre} ({self.get_momento_display()})"
+
+    @property
+    def es_imagen(self):
+        return os.path.splitext(self.nombre)[1].lower() != '.pdf'
+
+
+class EventoPermiso(models.Model):
+    """Un paso del historial de una solicitud: quién hizo qué y cuándo. No se edita."""
+    solicitud = models.ForeignKey(SolicitudPermiso, on_delete=models.CASCADE, related_name='eventos')
+    fecha = models.DateTimeField(auto_now_add=True)
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='eventos_permiso')
+    autor = models.CharField(max_length=160)
+    texto = models.TextField()
+    # Los avisos a las áreas (con sus correos) son de la oficina: el
+    # trabajador no los ve en su historial.
+    interno = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ['fecha', 'id']
+        verbose_name = "Evento de permiso"
+        verbose_name_plural = "Eventos de permisos"
+
+    def __str__(self):
+        return f"{self.fecha:%d/%m/%Y %H:%M} · {self.texto[:60]}"

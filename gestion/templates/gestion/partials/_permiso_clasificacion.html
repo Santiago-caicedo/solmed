@@ -1,0 +1,9 @@
+<fieldset>
+    <legend class="form-label fs-6 mb-1">Clasificación para nómina</legend>
+    <div class="pm-opciones">
+        {% for valor, nombre in clasificaciones %}
+        <label><input type="radio" name="clasificacion" value="{{ valor }}" required {% if s.clasificacion_sugerida == valor %}checked{% endif %}> {{ nombre }}</label>
+        {% endfor %}
+    </div>
+    {% if s.clasificacion_sugerida and not s.clasificacion %}<div class="pm-ayuda mt-1">Viene marcada la más común para este tipo. Cámbiala si no aplica.</div>{% endif %}
+</fieldset>

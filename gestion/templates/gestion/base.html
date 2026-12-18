@@ -634,6 +634,22 @@
         </li>
         {% endif %}
 
+        {# Permisos del personal (dic-2026): la bandeja para quien aprueba y la SISO; «Mis permisos» para todos. #}
+        {% if not ve_personal %}<li class="nav-section">Talento humano</li>{% endif %}
+        {% if ve_permisos %}
+        <li>
+            <a href="{% url 'gestion:permisos' %}" class="nav-link {% if '/talento-humano/permisos/' in request.path %}active{% endif %}">
+                <i class="bi bi-inboxes-fill"></i>Permisos y novedades
+                {% if permisos_por_atender %}<span class="badge rounded-pill ms-auto" style="background:var(--brand);color:var(--brand-ink)">{{ permisos_por_atender }}</span>{% endif %}
+            </a>
+        </li>
+        {% endif %}
+        <li>
+            <a href="{% url 'gestion:mis_permisos' %}" class="nav-link {% if '/mis-permisos/' in request.path %}active{% endif %}">
+                <i class="bi bi-person-check-fill"></i>Mis permisos
+            </a>
+        </li>
+
     </ul>
     </div>
 

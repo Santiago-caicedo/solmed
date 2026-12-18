@@ -13709,3 +13709,342 @@ class NovedadDeLaOrdenTests(BaseCRM):
         respuesta = self.client.post(self.url, self.datos(conductor=self.otro_conductor.pk), follow=True)
         self.assertContains(respuesta, 'No se puede registrar una novedad')
         self.assertFalse(self.NovedadOrden.objects.exists())
+
+
+# ============================================================
+#  PERMISOS, NOVEDADES Y SOPORTES DEL PERSONAL
+# ============================================================
+@medios_temporales
+class PermisosDelPersonalTests(BaseCRM):
+    """
+    Módulo de permisos (dic-2026, pedido de la clienta): el trabajador pide o
+    reporta con su usuario o con su enlace personal; aprueban Talento Humano
+    y Administradores; la SISO solo ve los accidentes; los avisos van a los
+    correos fijos de Ajustes.
+    """
+
+    def setUp(self):
+        from .models import AjustesPermisos, EnlacePermisos, SolicitudPermiso
+        self.Solicitud, self.Enlace = SolicitudPermiso, EnlacePermisos
+        ajustes = AjustesPermisos.actuales()
+        ajustes.correos_nomina = 'nomina@solmed.co, jefe@solmed.co'
+        ajustes.correos_siso = 'siso@solmed.co'
+        ajustes.correos_comercial = 'comercial@solmed.co'
+        ajustes.save()
+        self.conductor = self.persona('cond_p', 'Conductores', 'Carlos', 'Mendoza')
+        self.ayudante = self.persona('ayu_p', 'Ayudantes', 'Luis', 'Mora')
+        self.ayudante.set_unusable_password()
+        self.ayudante.save()
+        self.talento = self.persona('th_p', 'Talento Humano', 'Tere', 'Humana')
+        self.siso = self.persona('siso_p', 'SISO', 'Sara', 'Soto')
+        self.hoy = timezone.localdate()
+        mail.outbox.clear()
+
+    def datos(self, **cambios):
+        dentro = self.hoy + datetime.timedelta(days=5)
+        datos = {'modalidad': 'PROGRAMADO', 'tipo': 'CITA_MEDICA',
+                 'fecha_inicio': dentro.isoformat(), 'fecha_fin': dentro.isoformat(),
+                 'hora_inicio': '09:00', 'hora_fin': '13:00',
+                 'observaciones': 'Control con el especialista', 'acepta': 'on'}
+        datos.update(cambios)
+        return datos
+
+    def urgencia(self, **cambios):
+        return self.datos(modalidad='URGENCIA', tipo='URGENCIA_MEDICA',
+                          fecha_inicio=self.hoy.isoformat(), fecha_fin=self.hoy.isoformat(), **cambios)
+
+    def crear(self, persona=None, **datos):
+        """Crea la solicitud como la propia persona (con su usuario) y devuelve el objeto."""
+        self.entrar(persona or self.conductor)
+        respuesta = self.client.post(reverse('gestion:mi_permiso_nuevo'), datos or self.datos())
+        self.assertEqual(respuesta.status_code, 302, respuesta.content.decode()[:3000])
+        self.client.logout()
+        return self.Solicitud.objects.latest('id')
+
+    def para(self, correo):
+        return [m for m in mail.outbox if correo in m.to]
+
+    # ---------- el trabajador ----------
+
+    def test_un_permiso_programado_queda_pendiente_y_avisa_a_nomina(self):
+        s = self.crear()
+        self.assertEqual((s.estado, s.persona, s.duracion), ('PENDIENTE', self.conductor, '4 horas'))
+        (aviso,) = self.para('nomina@solmed.co')
+        self.assertEqual(aviso.to, ['nomina@solmed.co', 'jefe@solmed.co'])
+        self.assertIn('Carlos Mendoza', aviso.subject)
+        self.assertEqual(self.para('siso@solmed.co'), [])
+        self.assertEqual(self.para('comercial@solmed.co'), [])
+
+    def test_el_permiso_programado_exige_la_antelacion(self):
+        self.entrar(self.conductor)
+        manana = (self.hoy + datetime.timedelta(days=1)).isoformat()
+        respuesta = self.client.post(reverse('gestion:mi_permiso_nuevo'),
+                                     self.datos(fecha_inicio=manana, fecha_fin=manana))
+        self.assertContains(respuesta, 'al menos 3 días', status_code=400)
+        self.assertFalse(self.Solicitud.objects.exists())
+
+    def test_el_tipo_debe_ser_del_camino_elegido_y_las_horas_van_en_pareja(self):
+        self.entrar(self.conductor)
+        url = reverse('gestion:mi_permiso_nuevo')
+        self.assertContains(self.client.post(url, self.datos(tipo='LUTO')),
+                            'no corresponde', status_code=400)
+        self.assertContains(self.client.post(url, self.datos(hora_fin='')),
+                            'las dos horas', status_code=400)
+        self.assertContains(self.client.post(url, self.datos(acepta='')),
+                            'aceptas las políticas', status_code=400)
+
+    def test_la_urgencia_se_reporta_sin_aprobacion_y_con_su_soporte(self):
+        s = self.crear(**self.urgencia(soporte_despues=archivo('constancia_eps.pdf')))
+        self.assertEqual(s.estado, 'REPORTADO')
+        self.assertEqual([x.momento for x in s.soportes.all()], ['DESPUES'])
+        self.assertEqual(len(self.para('nomina@solmed.co')), 1)
+
+    def test_el_accidente_avisa_a_siso_y_pide_el_relato(self):
+        self.entrar(self.conductor)
+        respuesta = self.client.post(reverse('gestion:mi_permiso_nuevo'), self.datos(
+            modalidad='ACCIDENTE', tipo='ACCIDENTE_LABORAL', observaciones='',
+            fecha_inicio=self.hoy.isoformat(), fecha_fin=self.hoy.isoformat()))
+        self.assertContains(respuesta, 'Cuenta qué pasó', status_code=400)
+        self.client.logout()
+        s = self.crear(modalidad='ACCIDENTE', tipo='ACCIDENTE_LABORAL', acepta='on',
+                       observaciones='Resbalón en la escalera. Testigo: Laura Gómez',
+                       fecha_inicio=self.hoy.isoformat(), fecha_fin=self.hoy.isoformat())
+        self.assertEqual(s.estado, 'REPORTADO')
+        (alerta,) = self.para('siso@solmed.co')
+        self.assertIn('Accidente laboral', alerta.subject)
+        self.assertIn('FURAT', alerta.body)
+
+    def test_si_tenia_servicio_programado_se_avisa_a_comercial(self):
+        self.con_ss(self.conductor)
+        self.programacion(conductor=self.conductor, fecha=self.hoy)
+        self.crear(**self.urgencia())
+        (aviso,) = self.para('comercial@solmed.co')
+        self.assertIn('Transportes del Norte', aviso.body)
+        self.assertIn('va de conductor', aviso.body)
+
+    def test_sin_correos_configurados_el_caso_queda_y_la_bandeja_lo_advierte(self):
+        from .models import AjustesPermisos
+        AjustesPermisos.objects.update(correos_nomina='', correos_siso='', correos_comercial='')
+        s = self.crear()
+        self.assertEqual(mail.outbox, [])
+        self.assertTrue(s.eventos.filter(interno=True, texto__contains='no hay correos').exists())
+        self.entrar(self.talento)
+        self.assertContains(self.client.get(reverse('gestion:permisos')), 'Faltan correos para los avisos')
+
+    def test_cada_quien_ve_solo_lo_suyo(self):
+        s = self.crear(**self.urgencia(soporte_despues=archivo()))
+        otro = self.persona('cond_q', 'Conductores', 'Pedro', 'Gómez')
+        self.entrar(otro)
+        self.assertEqual(self.client.get(reverse('gestion:mi_permiso', args=[s.pk])).status_code, 404)
+        self.assertEqual(self.client.get(
+            reverse('gestion:mi_soporte', args=[s.soportes.first().pk])).status_code, 404)
+        self.assertNotContains(self.client.get(reverse('gestion:mis_permisos')), 'Urgencia médica')
+        self.assertEqual(self.client.get(reverse('gestion:permisos')).status_code, 403)
+        self.entrar(self.conductor)
+        caso = self.client.get(reverse('gestion:mi_permiso', args=[s.pk]))
+        self.assertContains(caso, 'Reporte inmediato de urgencia')
+        self.assertNotContains(caso, 'nomina@solmed.co', msg_prefix="los avisos internos no son del trabajador")
+        self.assertEqual(self.client.get(
+            reverse('gestion:mi_soporte', args=[s.soportes.first().pk])).status_code, 200)
+
+    # ---------- el enlace personal ----------
+
+    def test_quien_no_tiene_usuario_pide_con_su_enlace_personal(self):
+        enlace = self.Enlace.objects.create(usuario=self.ayudante)
+        lista = reverse('gestion:enlace_mis_permisos', args=[enlace.token])
+        self.assertContains(self.client.get(lista), 'Luis Mora')
+        respuesta = self.client.post(
+            reverse('gestion:enlace_mi_permiso_nuevo', args=[enlace.token]), self.urgencia())
+        s = self.Solicitud.objects.get()
+        self.assertRedirects(respuesta, reverse('gestion:enlace_mi_permiso', args=[enlace.token, s.pk]))
+        self.assertEqual((s.persona, s.registrada_por), (self.ayudante, None))
+        # Sube el soporte después, desde el mismo enlace.
+        self.client.post(reverse('gestion:enlace_mi_permiso', args=[enlace.token, s.pk]),
+                         {'accion': 'soporte', 'archivo': imagen('evidencia.png')})
+        self.assertEqual(s.soportes.count(), 1)
+        self.assertEqual(self.client.get(reverse(
+            'gestion:enlace_mi_soporte', args=[enlace.token, s.soportes.first().pk])).status_code, 200)
+
+    def test_un_enlace_ajeno_cambiado_o_de_un_retirado_no_abre_nada(self):
+        s = self.crear(**self.urgencia())
+        enlace = self.Enlace.objects.create(usuario=self.ayudante)
+        self.assertEqual(self.client.get(
+            reverse('gestion:enlace_mi_permiso', args=[enlace.token, s.pk])).status_code, 404)
+        self.assertEqual(self.client.get(
+            reverse('gestion:enlace_mis_permisos', args=[uuid.uuid4()])).status_code, 404)
+        PerfilPersona.objects.filter(usuario=self.ayudante).update(retirado=True)
+        self.assertEqual(self.client.get(
+            reverse('gestion:enlace_mis_permisos', args=[enlace.token])).status_code, 404)
+
+    def test_sin_sesion_y_sin_enlace_se_pide_iniciar_sesion(self):
+        respuesta = self.client.get(reverse('gestion:mis_permisos'))
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertIn('login', respuesta.url)
+
+    # ---------- quien aprueba ----------
+
+    def test_talento_humano_aprueba_y_luego_valida_el_soporte(self):
+        s = self.crear()
+        mail.outbox.clear()
+        self.entrar(self.talento)
+        detalle = reverse('gestion:permiso_detalle', args=[s.pk])
+        self.assertContains(self.client.get(reverse('gestion:permisos')), 'Carlos Mendoza')
+        self.assertContains(self.client.post(detalle, {'accion': 'aprobar'}, follow=True),
+                            'Elige si es remunerado')
+        self.client.post(detalle, {'accion': 'aprobar', 'clasificacion': 'REMUNERADO', 'nota': 'Trae la constancia'})
+        s.refresh_from_db()
+        self.assertEqual((s.estado, s.clasificacion, s.decidida_por), ('APROBADO', 'REMUNERADO', self.talento))
+        (correo,) = self.para(self.conductor.email)
+        self.assertIn('aprobado', correo.subject)
+        self.assertIn(reverse('gestion:mi_permiso', args=[s.pk]), correo.body)
+        # Sin soporte de después no se puede validar.
+        self.assertContains(self.client.post(detalle, {'accion': 'cerrar', 'clasificacion': 'REMUNERADO'},
+                                             follow=True), 'no hay soporte de después')
+        self.client.logout()
+        self.entrar(self.conductor)
+        self.client.post(reverse('gestion:mi_permiso', args=[s.pk]),
+                         {'accion': 'soporte', 'archivo': archivo('constancia.pdf')})
+        self.client.logout()
+        self.entrar(self.talento)
+        self.client.post(detalle, {'accion': 'cerrar', 'clasificacion': 'REMUNERADO'})
+        s.refresh_from_db()
+        self.assertEqual((s.estado, s.sin_soporte_valido), ('CERRADO', False))
+        self.assertEqual(self.client.get(
+            reverse('gestion:permiso_soporte', args=[s.soportes.first().pk])).status_code, 200)
+
+    def test_negar_exige_motivo_y_le_llega_al_trabajador(self):
+        s = self.crear()
+        mail.outbox.clear()
+        self.entrar(self.talento)
+        detalle = reverse('gestion:permiso_detalle', args=[s.pk])
+        self.client.post(detalle, {'accion': 'negar', 'nota': ''})
+        s.refresh_from_db()
+        self.assertEqual(s.estado, 'PENDIENTE')
+        self.client.post(detalle, {'accion': 'negar', 'nota': 'Ese día hay tres servicios'})
+        s.refresh_from_db()
+        self.assertEqual(s.estado, 'NEGADO')
+        self.assertIn('Ese día hay tres servicios', self.para(self.conductor.email)[0].body)
+
+    def test_la_aclaracion_va_y_vuelve(self):
+        s = self.crear()
+        self.entrar(self.talento)
+        self.client.post(reverse('gestion:permiso_detalle', args=[s.pk]),
+                         {'accion': 'aclarar', 'nota': '¿A qué hora es la cita?'})
+        s.refresh_from_db()
+        self.assertEqual(s.estado, 'ACLARACION')
+        self.client.logout()
+        mail.outbox.clear()
+        self.entrar(self.conductor)
+        caso = reverse('gestion:mi_permiso', args=[s.pk])
+        self.assertContains(self.client.get(caso), '¿A qué hora es la cita?')
+        self.client.post(caso, {'accion': 'responder', 'respuesta': 'A las 9:30 en la clínica'})
+        s.refresh_from_db()
+        self.assertEqual(s.estado, 'PENDIENTE')
+        self.assertIn('A las 9:30 en la clínica', self.para('nomina@solmed.co')[0].body)
+
+    def test_cerrar_sin_soporte_pasa_a_nomina_como_no_remunerado(self):
+        s = self.crear(**self.urgencia())
+        self.entrar(self.talento)
+        self.client.post(reverse('gestion:permiso_detalle', args=[s.pk]), {'accion': 'cerrar_sin_soporte'})
+        s.refresh_from_db()
+        self.assertEqual((s.estado, s.sin_soporte_valido, s.clasificacion), ('CERRADO', True, 'NO_REMUNERADO'))
+
+    def test_ajustar_fechas_deja_las_anteriores_en_el_historial(self):
+        s = self.crear(**self.urgencia())
+        self.entrar(self.talento)
+        hasta = self.hoy + datetime.timedelta(days=1)
+        self.client.post(reverse('gestion:permiso_detalle', args=[s.pk]), {
+            'accion': 'fechas', 'fecha_inicio': self.hoy.isoformat(), 'fecha_fin': hasta.isoformat(),
+            'hora_inicio': '', 'hora_fin': '', 'nota': 'La EPS dio 2 días'})
+        s.refresh_from_db()
+        self.assertEqual((s.fecha_fin, s.duracion), (hasta, '2 días'))
+        evento = s.eventos.filter(texto__startswith='Tiempo ajustado').get()
+        self.assertIn('(4 horas)', evento.texto)
+        self.assertIn('(2 días)', evento.texto)
+        self.assertIn('La EPS dio 2 días', evento.texto)
+
+    def test_la_siso_solo_ve_accidentes_y_gestiona_el_furat(self):
+        permiso = self.crear()
+        accidente = self.crear(modalidad='ACCIDENTE', tipo='ACCIDENTE_LABORAL', acepta='on',
+                               observaciones='Golpe en el tobillo',
+                               fecha_inicio=self.hoy.isoformat(), fecha_fin=self.hoy.isoformat())
+        mail.outbox.clear()
+        self.entrar(self.siso)
+        bandeja = self.client.get(reverse('gestion:permisos'))
+        self.assertContains(bandeja, 'Accidente laboral')
+        self.assertNotContains(bandeja, 'Cita médica')
+        self.assertEqual(self.client.get(
+            reverse('gestion:permiso_detalle', args=[permiso.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse('gestion:permisos_ajustes')).status_code, 403)
+        detalle = reverse('gestion:permiso_detalle', args=[accidente.pk])
+        self.client.post(detalle, {'accion': 'cerrar_sin_soporte'})
+        accidente.refresh_from_db()
+        self.assertEqual(accidente.estado, 'REPORTADO', "la SISO no cierra casos")
+        self.client.post(detalle, {'accion': 'siso', 'furat_radicado': 'FURAT-2026-008492',
+                                   'indicaciones': 'Ve a la clínica de la ARL con tu cédula', 'enviar': '1'})
+        accidente.refresh_from_db()
+        self.assertEqual(accidente.furat_radicado, 'FURAT-2026-008492')
+        self.assertIsNotNone(accidente.indicaciones_enviadas_en)
+        (correo,) = self.para(self.conductor.email)
+        self.assertIn('Ve a la clínica de la ARL', correo.body)
+        self.assertIn('FURAT-2026-008492', correo.body)
+
+    def test_la_oficina_registra_a_nombre_de_alguien_sin_antelacion(self):
+        self.entrar(self.talento)
+        respuesta = self.client.post(reverse('gestion:permiso_registrar'), self.datos(
+            persona=self.ayudante.pk, acepta='',
+            fecha_inicio=self.hoy.isoformat(), fecha_fin=self.hoy.isoformat()))
+        s = self.Solicitud.objects.get()
+        self.assertRedirects(respuesta, reverse('gestion:permiso_detalle', args=[s.pk]))
+        self.assertEqual((s.persona, s.registrada_por, s.estado), (self.ayudante, self.talento, 'PENDIENTE'))
+        # Al aprobarlo, a quien no tiene usuario le llega su enlace personal.
+        mail.outbox.clear()
+        self.client.post(reverse('gestion:permiso_detalle', args=[s.pk]),
+                         {'accion': 'aprobar', 'clasificacion': 'NO_REMUNERADO'})
+        enlace = self.Enlace.objects.get(usuario=self.ayudante)
+        self.assertIn(str(enlace.token), self.para(self.ayudante.email)[0].body)
+
+    def test_un_archivo_que_no_es_soporte_se_rechaza(self):
+        s = self.crear(**self.urgencia())
+        self.entrar(self.conductor)
+        respuesta = self.client.post(reverse('gestion:mi_permiso', args=[s.pk]), {
+            'accion': 'soporte', 'archivo': SimpleUploadedFile('virus.exe', b'MZ')}, follow=True)
+        self.assertContains(respuesta, 'debe ser PDF, JPG o PNG')
+        self.assertEqual(s.soportes.count(), 0)
+
+    # ---------- ajustes y enlaces ----------
+
+    def test_ajustes_guarda_correos_validos_y_envia_los_enlaces(self):
+        self.entrar(self.talento)
+        url = reverse('gestion:permisos_ajustes')
+        malo = self.client.post(url, {'accion': 'guardar', 'correos_nomina': 'esto no es un correo',
+                                      'correos_siso': '', 'correos_comercial': '', 'dias_antelacion': '5'})
+        self.assertContains(malo, 'no es un correo válido', status_code=400)
+        self.client.post(url, {'accion': 'guardar', 'correos_nomina': 'a@solmed.co; b@solmed.co',
+                               'correos_siso': '', 'correos_comercial': '', 'dias_antelacion': '5'})
+        from .models import AjustesPermisos
+        ajustes = AjustesPermisos.actuales()
+        self.assertEqual((ajustes.lista('nomina'), ajustes.dias_antelacion), (['a@solmed.co', 'b@solmed.co'], 5))
+
+        mail.outbox.clear()
+        self.client.post(url, {'accion': 'enviar_todos'})
+        enlace = self.Enlace.objects.get(usuario=self.ayudante)
+        (correo,) = mail.outbox
+        self.assertEqual(correo.to, [self.ayudante.email])
+        self.assertIn(str(enlace.token), correo.body)
+        self.assertFalse(self.Enlace.objects.filter(usuario=self.conductor).exists(),
+                         "quien tiene usuario entra por el menú")
+        # Cambiar el enlace mata el anterior.
+        self.client.post(url, {'accion': 'cambiar', 'persona': self.ayudante.pk})
+        self.client.logout()
+        self.assertEqual(self.client.get(
+            reverse('gestion:enlace_mis_permisos', args=[enlace.token])).status_code, 404)
+
+    def test_el_menu_ofrece_mis_permisos_a_todos_y_la_bandeja_a_quien_aprueba(self):
+        self.crear()
+        self.entrar(self.conductor)
+        pagina = self.client.get(reverse('gestion:mis_permisos'))
+        self.assertContains(pagina, reverse('gestion:mi_permiso_nuevo'))
+        self.assertNotContains(pagina, reverse('gestion:permisos'))
+        self.entrar(self.talento)
+        self.assertContains(self.client.get(reverse('gestion:mis_permisos')), reverse('gestion:permisos'))

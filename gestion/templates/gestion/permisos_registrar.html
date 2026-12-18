@@ -1,0 +1,23 @@
+{% extends "gestion/base.html" %}
+
+{% block content %}
+{# La oficina registra un permiso o un reporte a nombre de alguien (dic-2026). No aplica la antelación. #}
+{% include 'gestion/partials/_permisos_css.html' %}
+
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <div>
+        <h1 class="mb-1"><i class="bi bi-plus-circle me-2"></i>Registrar a nombre de alguien</h1>
+        <div class="text-muted">Para quien avisó por teléfono o no puede entrar. Queda anotado que lo registraste tú.</div>
+    </div>
+    <a href="{% url 'gestion:permisos' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i> Volver a la bandeja</a>
+</div>
+
+<form method="post" enctype="multipart/form-data" style="max-width:820px">
+    {% csrf_token %}
+    <div class="card shadow"><div class="card-body p-4">
+        {% include 'gestion/partials/_permiso_form.html' %}
+        <button type="submit" class="btn btn-primary mt-2"><i class="bi bi-save me-1"></i>Registrar</button>
+        <a href="{% url 'gestion:permisos' %}" class="btn btn-link mt-2">Cancelar</a>
+    </div></div>
+</form>
+{% endblock %}

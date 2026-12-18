@@ -1,0 +1,227 @@
+{% extends "gestion/base.html" %}
+
+{% block content %}
+{% comment %}
+Un caso de permiso o novedad (dic-2026), para quien aprueba y para la SISO
+(solo accidentes). A la izquierda el caso con sus soportes y su historial; a
+la derecha, lo que se puede hacer según el estado.
+{% endcomment %}
+{% include 'gestion/partials/_permisos_css.html' %}
+
+<div class="d-flex justify-content-between align-items-start mb-4 flex-wrap gap-2">
+    <div>
+        <h1 class="mb-1">{{ s.persona_nombre }}</h1>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span class="text-muted">{{ s.get_tipo_display }}</span>
+            {% include 'gestion/partials/_permiso_estado.html' %}
+            {% if s.clasificacion %}<span class="pm-estado">{{ s.get_clasificacion_display }}</span>{% endif %}
+            {% if s.sin_soporte_valido %}<span class="pm-estado e-NEGADO">Sin soporte válido</span>{% endif %}
+        </div>
+    </div>
+    <a href="{% url 'gestion:permisos' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i> Volver a la bandeja</a>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        {% if s.modalidad != 'PROGRAMADO' and s.abierta %}
+        <div class="pm-aviso {% if s.es_accidente %}rojo{% endif %} mb-3">
+            <strong>{{ s.get_modalidad_display }}.</strong> No requiere aprobación previa: queda sujeto al soporte posterior.
+        </div>
+        {% endif %}
+        {% if servicios %}
+        <div class="pm-aviso mb-3">
+            <strong>Tiene servicio programado en esas fechas.</strong> Hay que reasignar el turno:
+            <ul class="mb-0 mt-1">{% for linea in servicios %}<li>{{ linea }}</li>{% endfor %}</ul>
+        </div>
+        {% endif %}
+
+        <div class="card shadow mb-4">
+            <div class="card-header"><h5 class="mb-0"><i class="bi bi-card-text me-1"></i>El caso</h5></div>
+            <div class="card-body p-4">
+                <dl class="pm-datos">
+                    <dt>Fecha</dt><dd>{{ s.cuando }}</dd>
+                    <dt>Duración</dt><dd>{{ s.duracion }}</dd>
+                    <dt>Registrado</dt>
+                    <dd class="fw-normal">{{ s.creada|date:"d/m/Y H:i" }}{% if s.registrada_por %} por {{ s.registrada_por.get_full_name|default:s.registrada_por.username }}{% else %} por la persona{% endif %}</dd>
+                    {% if s.tenia_servicio %}<dt>Servicio</dt><dd class="fw-normal">Marcó que tenía servicio programado</dd>{% endif %}
+                    {% if s.observaciones %}<dt>{% if s.es_accidente %}Relato y testigos{% else %}Observaciones{% endif %}</dt><dd class="fw-normal">{{ s.observaciones|linebreaksbr }}</dd>{% endif %}
+                    {% if s.decidida_por %}<dt>Decisión</dt><dd class="fw-normal">{{ s.decidida_por.get_full_name|default:s.decidida_por.username }} · {{ s.decidida_en|date:"d/m/Y H:i" }}{% if s.nota_decision %}<br>{{ s.nota_decision }}{% endif %}</dd>{% endif %}
+                </dl>
+            </div>
+        </div>
+
+        <div class="card shadow mb-4">
+            <div class="card-header"><h5 class="mb-0"><i class="bi bi-paperclip me-1"></i>Soportes</h5></div>
+            <div class="card-body p-4">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <div class="fw-semibold mb-2">Antes</div>
+                        {% for sop in s.soportes_antes %}{% include 'gestion/partials/_permiso_soporte.html' %}{% empty %}
+                        <span class="text-muted">{% if s.modalidad == 'PROGRAMADO' %}No adjuntó soporte{% else %}No se requiere{% endif %}</span>{% endfor %}
+                    </div>
+                    <div class="col-md-6">
+                        <div class="fw-semibold mb-2">Después / evidencia</div>
+                        {% for sop in s.soportes_despues %}{% include 'gestion/partials/_permiso_soporte.html' %}{% empty %}
+                        <span class="{% if s.abierta and s.estado != 'PENDIENTE' %}pm-pista falta{% else %}text-muted{% endif %}">Todavía no hay soporte</span>{% endfor %}
+                    </div>
+                </div>
+                {% if s.abierta %}
+                <details class="pm-accion">
+                    <summary><i class="bi bi-upload"></i>Adjuntar un soporte que llegó por otro medio</summary>
+                    <form method="post" enctype="multipart/form-data" class="cuerpo">
+                        {% csrf_token %}
+                        <input type="hidden" name="accion" value="soporte">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-sm-4">
+                                <label for="pm-momento" class="form-label">Es el soporte de</label>
+                                <select name="momento" id="pm-momento" class="form-select">
+                                    <option value="DESPUES">Después / evidencia</option>
+                                    <option value="ANTES">Antes</option>
+                                </select>
+                            </div>
+                            <div class="col-sm-5">
+                                <label for="pm-archivo" class="form-label">Archivo (PDF, JPG o PNG, máx. 5 MB)</label>
+                                <input type="file" name="archivo" id="pm-archivo" class="form-control" required accept=".pdf,.jpg,.jpeg,.png,.webp,image/*">
+                            </div>
+                            <div class="col-sm-3"><button type="submit" class="btn btn-outline-primary w-100">Adjuntar</button></div>
+                        </div>
+                    </form>
+                </details>
+                {% endif %}
+            </div>
+        </div>
+
+        {% if s.es_accidente %}
+        <div class="card shadow mb-4">
+            <div class="card-header"><h5 class="mb-0"><i class="bi bi-shield-plus me-1"></i>Gestión SISO y FURAT</h5></div>
+            <div class="card-body p-4">
+                <p class="pm-ayuda">El accidente se reporta a la ARL dentro de los 2 días hábiles siguientes. Anota aquí el radicado y envíale las indicaciones al trabajador.</p>
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="siso">
+                    <div class="mb-3" style="max-width:320px">
+                        <label for="pm-furat" class="form-label">N.º de radicado del FURAT</label>
+                        <input type="text" name="furat_radicado" id="pm-furat" class="form-control" maxlength="60" value="{{ s.furat_radicado }}">
+                    </div>
+                    <div class="mb-3">
+                        <label for="pm-indicaciones" class="form-label">Indicaciones al trabajador</label>
+                        <textarea name="indicaciones" id="pm-indicaciones" class="form-control" rows="3"
+                                  placeholder="Ej.: dirígete de inmediato a la clínica adscrita a la ARL con tu cédula y el FURAT. Al salir, sube aquí el soporte y la incapacidad.">{{ s.indicaciones_siso }}</textarea>
+                        {% if s.indicaciones_enviadas_en %}<div class="form-text"><i class="bi bi-envelope-check text-success"></i> Enviadas el {{ s.indicaciones_enviadas_en|date:"d/m/Y H:i" }}</div>{% endif %}
+                    </div>
+                    <button type="submit" name="enviar" value="1" class="btn btn-primary"><i class="bi bi-send me-1"></i>Guardar y enviar indicaciones</button>
+                    <button type="submit" class="btn btn-outline-secondary">Solo guardar</button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="card shadow">
+            <div class="card-header"><h5 class="mb-0"><i class="bi bi-clock-history me-1"></i>Historial y trazabilidad</h5></div>
+            <div class="card-body p-4">
+                <ul class="pm-historial">
+                    {% for e in s.eventos.all %}
+                    <li><div class="cuando">{{ e.fecha|date:"d/m/Y H:i" }} · {{ e.autor }}</div>{{ e.texto }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card shadow" style="position:sticky; top:calc(var(--topbar-h) + 1rem)">
+            <div class="card-header"><h5 class="mb-0"><i class="bi bi-check2-square me-1"></i>Qué hacer con este caso</h5></div>
+            <div class="card-body p-4">
+            {% if not aprueba %}
+                <p class="mb-0 text-muted">La aprobación y el cierre los hace Talento Humano. Tú registras el FURAT y las indicaciones.</p>
+            {% elif s.estado == 'PENDIENTE' %}
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="aprobar">
+                    {% include 'gestion/partials/_permiso_clasificacion.html' %}
+                    <label for="pm-nota-aprobar" class="form-label mt-3">Nota para el trabajador (opcional)</label>
+                    <textarea name="nota" id="pm-nota-aprobar" class="form-control mb-3" rows="2"></textarea>
+                    <button type="submit" class="btn btn-success w-100"><i class="bi bi-check-lg me-1"></i>Aprobar permiso</button>
+                </form>
+                <details class="pm-accion">
+                    <summary><i class="bi bi-x-lg text-danger"></i>Negar</summary>
+                    <form method="post" class="cuerpo">
+                        {% csrf_token %}
+                        <input type="hidden" name="accion" value="negar">
+                        <label for="pm-nota-negar" class="form-label">Motivo (le llega al trabajador)</label>
+                        <textarea name="nota" id="pm-nota-negar" class="form-control mb-2" rows="2" required></textarea>
+                        <button type="submit" class="btn btn-danger">Negar permiso</button>
+                    </form>
+                </details>
+            {% elif s.estado == 'REPORTADO' or s.estado == 'APROBADO' %}
+                {% if s.soportes_despues %}
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="cerrar">
+                    {% include 'gestion/partials/_permiso_clasificacion.html' %}
+                    <label for="pm-nota-cerrar" class="form-label mt-3">Nota (opcional)</label>
+                    <textarea name="nota" id="pm-nota-cerrar" class="form-control mb-3" rows="2"></textarea>
+                    <button type="submit" class="btn btn-primary w-100"><i class="bi bi-patch-check me-1"></i>Validar soporte y cerrar caso</button>
+                </form>
+                {% else %}
+                <p class="pm-pista falta mb-1">Falta el soporte de después.</p>
+                <p class="text-muted">Cuando el trabajador lo suba (o lo adjuntes tú), aquí lo validas y cierras el caso.</p>
+                {% endif %}
+                <details class="pm-accion">
+                    <summary><i class="bi bi-file-earmark-x text-danger"></i>Cerrar sin soporte válido</summary>
+                    <form method="post" class="cuerpo">
+                        {% csrf_token %}
+                        <input type="hidden" name="accion" value="cerrar_sin_soporte">
+                        <p class="pm-ayuda">El caso queda como no remunerado y pasa a nómina para validar el descuento del dominical.</p>
+                        <label for="pm-nota-sin" class="form-label">Nota (opcional)</label>
+                        <textarea name="nota" id="pm-nota-sin" class="form-control mb-2" rows="2"></textarea>
+                        <button type="submit" class="btn btn-outline-danger">Cerrar sin soporte</button>
+                    </form>
+                </details>
+            {% elif s.estado == 'ACLARACION' %}
+                <p class="mb-0"><strong>Esperando al trabajador.</strong> Se le pidió una aclaración; cuando responda, el caso vuelve a la lista «Por atender».</p>
+            {% else %}
+                <p class="mb-0 text-muted">Este caso ya está {{ s.get_estado_display|lower }}.</p>
+            {% endif %}
+
+            {% if aprueba and s.estado == 'PENDIENTE' or aprueba and s.estado == 'REPORTADO' or aprueba and s.estado == 'APROBADO' %}
+                <details class="pm-accion">
+                    <summary><i class="bi bi-arrow-return-left"></i>Pedir aclaración o devolver</summary>
+                    <form method="post" class="cuerpo">
+                        {% csrf_token %}
+                        <input type="hidden" name="accion" value="aclarar">
+                        <label for="pm-nota-aclarar" class="form-label">Qué debe aclarar o corregir</label>
+                        <textarea name="nota" id="pm-nota-aclarar" class="form-control mb-2" rows="2" required></textarea>
+                        <button type="submit" class="btn btn-outline-primary">Pedir aclaración</button>
+                    </form>
+                </details>
+            {% endif %}
+
+            {% if aprueba and s.estado != 'NEGADO' %}
+                <details class="pm-accion">
+                    <summary><i class="bi bi-calendar-range"></i>Ajustar fechas o ampliar el tiempo</summary>
+                    <form method="post" class="cuerpo">
+                        {% csrf_token %}
+                        <input type="hidden" name="accion" value="fechas">
+                        <div class="row g-2 mb-2">
+                            <div class="col-6"><label for="pm-fi" class="form-label">Fecha de inicio</label>
+                                <input type="date" name="fecha_inicio" id="pm-fi" class="form-control" required value="{{ s.fecha_inicio|date:'Y-m-d' }}"></div>
+                            <div class="col-6"><label for="pm-ff" class="form-label">Fecha de fin</label>
+                                <input type="date" name="fecha_fin" id="pm-ff" class="form-control" required value="{{ s.fecha_fin|date:'Y-m-d' }}"></div>
+                            <div class="col-6"><label for="pm-hi" class="form-label">Hora de inicio</label>
+                                <input type="time" name="hora_inicio" id="pm-hi" class="form-control" value="{{ s.hora_inicio|time:'H:i' }}"></div>
+                            <div class="col-6"><label for="pm-hf" class="form-label">Hora de fin</label>
+                                <input type="time" name="hora_fin" id="pm-hf" class="form-control" value="{{ s.hora_fin|time:'H:i' }}"></div>
+                        </div>
+                        <label for="pm-nota-fechas" class="form-label">Motivo del ajuste</label>
+                        <input type="text" name="nota" id="pm-nota-fechas" class="form-control mb-2" placeholder="Ej.: la EPS dio 2 días de incapacidad">
+                        <p class="pm-ayuda">Las fechas anteriores quedan en el historial.</p>
+                        <button type="submit" class="btn btn-outline-primary">Guardar fechas</button>
+                    </form>
+                </details>
+            {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

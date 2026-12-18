@@ -1,0 +1,83 @@
+{% extends "gestion/base.html" %}
+
+{% block content %}
+{# Bandeja de permisos y novedades del personal (dic-2026). La ven quienes aprueban; la SISO, solo los accidentes. #}
+{% include 'gestion/partials/_permisos_css.html' %}
+
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <div>
+        <h1 class="mb-1"><i class="bi bi-inboxes-fill me-2"></i>Permisos y novedades</h1>
+        <div class="text-muted">
+            {% if aprueba %}Las solicitudes y los reportes del personal: aprobar, pedir soporte y cerrar cada caso.
+            {% else %}Los accidentes laborales reportados: registra el FURAT y envía las indicaciones.{% endif %}
+        </div>
+    </div>
+    {% if aprueba %}
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{% url 'gestion:permisos_ajustes' %}" class="btn btn-outline-secondary"><i class="bi bi-gear me-1"></i> Ajustes y enlaces</a>
+        <a href="{% url 'gestion:permiso_registrar' %}" class="btn btn-primary"><i class="bi bi-plus-circle me-1"></i> Registrar a nombre de alguien</a>
+    </div>
+    {% endif %}
+</div>
+
+{% if sin_correos %}
+<div class="pm-aviso mb-3">
+    <strong>Faltan correos para los avisos.</strong> No hay correos de {{ sin_correos|join:", " }}: esos avisos no están saliendo.
+    <a href="{% url 'gestion:permisos_ajustes' %}">Escribirlos en Ajustes</a>
+</div>
+{% endif %}
+
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <nav class="pm-pestanas" aria-label="Filtrar por estado">
+        {% for clave, nombre, cuantos in filtros %}
+        <a href="?ver={{ clave }}{% if q %}&q={{ q|urlencode }}{% endif %}" class="{% if ver == clave %}activa{% endif %}" {% if ver == clave %}aria-current="page"{% endif %}>{{ nombre }}<span class="n">{{ cuantos }}</span></a>
+        {% endfor %}
+    </nav>
+    <form method="get" class="d-flex" role="search">
+        <input type="hidden" name="ver" value="{{ ver }}">
+        <div class="input-group">
+            <input type="search" name="q" value="{{ q }}" class="form-control" placeholder="Buscar por persona" aria-label="Buscar por persona">
+            <button class="btn btn-outline-secondary" type="submit" aria-label="Buscar"><i class="bi bi-search"></i></button>
+        </div>
+    </form>
+</div>
+
+<div class="card shadow">
+    {% for s in pagina %}
+    <a class="pm-fila" href="{% url 'gestion:permiso_detalle' s.pk %}">
+        <span class="marca m-{{ s.modalidad }}"><i class="bi {% if s.modalidad == 'ACCIDENTE' %}bi-bandaid{% elif s.modalidad == 'URGENCIA' %}bi-lightning-charge{% else %}bi-calendar-check{% endif %}"></i></span>
+        <span>
+            <span class="quien d-block">{{ s.persona_nombre }}</span>
+            <span class="que">{{ s.get_tipo_display }} · {{ s.cuando }} · {{ s.duracion }}</span>
+            <span class="pm-pista d-block">
+                Registrado el {{ s.creada|date:"d/m/Y H:i" }}{% if s.registrada_por %} por {{ s.registrada_por.get_full_name|default:s.registrada_por.username }}{% endif %}
+            </span>
+        </span>
+        <span class="lado">
+            {% include 'gestion/partials/_permiso_estado.html' %}
+            {% if s.abierta %}
+                {% if s.soportes_despues %}<span class="pm-pista"><i class="bi bi-paperclip"></i> Soporte por validar</span>
+                {% elif s.estado != 'PENDIENTE' %}<span class="pm-pista falta">Sin soporte todavía</span>
+                {% elif s.soportes_antes %}<span class="pm-pista"><i class="bi bi-paperclip"></i> Trae soporte</span>{% endif %}
+            {% elif s.clasificacion %}<span class="pm-pista">{{ s.get_clasificacion_display }}{% if s.sin_soporte_valido %} · sin soporte{% endif %}</span>{% endif %}
+        </span>
+    </a>
+    {% empty %}
+    <div class="text-center py-5">
+        <i class="bi bi-inbox fs-1 text-muted"></i>
+        <p class="fw-semibold mb-1 mt-2">{% if q %}Nadie con ese nombre en esta lista{% elif ver == 'atender' %}No hay casos por atender{% else %}No hay casos en esta lista{% endif %}</p>
+        <p class="text-muted mb-0">{% if ver == 'atender' and not q %}Cuando alguien pida un permiso o reporte una novedad, aparece aquí.{% endif %}</p>
+    </div>
+    {% endfor %}
+</div>
+
+{% if pagina.has_other_pages %}
+<nav class="d-flex justify-content-between align-items-center mt-3" aria-label="Páginas">
+    <span class="text-muted">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+    <span class="d-flex gap-2">
+        {% if pagina.has_previous %}<a class="btn btn-outline-secondary btn-sm" href="?ver={{ ver }}&q={{ q|urlencode }}&page={{ pagina.previous_page_number }}">Anterior</a>{% endif %}
+        {% if pagina.has_next %}<a class="btn btn-outline-secondary btn-sm" href="?ver={{ ver }}&q={{ q|urlencode }}&page={{ pagina.next_page_number }}">Siguiente</a>{% endif %}
+    </span>
+</nav>
+{% endif %}
+{% endblock %}

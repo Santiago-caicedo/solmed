@@ -1,0 +1,4 @@
+<a class="pm-soporte" href="{% url 'gestion:permiso_soporte' sop.pk %}" target="_blank" rel="noopener" title="Abrir {{ sop.nombre }}">
+    {% if sop.es_imagen %}<img src="{% url 'gestion:permiso_soporte' sop.pk %}" alt="" loading="lazy">{% else %}<i class="bi bi-file-earmark-pdf fs-4 text-danger"></i>{% endif %}
+    <span><span class="n d-block">{{ sop.nombre }}</span><span class="d">{{ sop.subido_por }} · {{ sop.subido_en|date:"d/m/Y H:i" }}</span></span>
+</a>

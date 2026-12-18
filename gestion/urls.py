@@ -2,7 +2,8 @@
 from django.urls import path
 from django.views.generic import RedirectView
 
-from . import aprobacion, cotizaciones, especiales, gastos, gerencia, novedades_orden, reglamento, views, visitas
+from . import (aprobacion, cotizaciones, especiales, gastos, gerencia, novedades_orden, permisos,
+               reglamento, views, visitas)
 
 app_name = 'gestion'
 
@@ -240,6 +241,23 @@ urlpatterns = [
     path('personal/<int:pk>/eliminar/', views.EliminarPersonaView.as_view(), name='eliminar_persona'),
     # Novedad de la orden (dic-2026): cambio de vehículo, conductor o ayudantes con aviso al personal.
     path('ordenes/<int:pk>/novedad/', novedades_orden.RegistrarNovedadOrdenView.as_view(), name='registrar_novedad_orden'),
+
+    # Permisos, novedades y soportes del personal (dic-2026).
+    path('talento-humano/permisos/', permisos.BandejaPermisosView.as_view(), name='permisos'),
+    path('talento-humano/permisos/registrar/', permisos.RegistrarPermisoView.as_view(), name='permiso_registrar'),
+    path('talento-humano/permisos/ajustes/', permisos.AjustesPermisosView.as_view(), name='permisos_ajustes'),
+    path('talento-humano/permisos/soporte/<int:pk>/', permisos.SoportePermisoView.as_view(), name='permiso_soporte'),
+    path('talento-humano/permisos/<int:pk>/', permisos.DetallePermisoView.as_view(), name='permiso_detalle'),
+    # Lo que ve cada trabajador con su usuario...
+    path('mis-permisos/', permisos.MisPermisosView.as_view(), name='mis_permisos'),
+    path('mis-permisos/nueva/', permisos.NuevoPermisoView.as_view(), name='mi_permiso_nuevo'),
+    path('mis-permisos/soporte/<int:pk>/', permisos.MiSoporteView.as_view(), name='mi_soporte'),
+    path('mis-permisos/<int:pk>/', permisos.MiPermisoView.as_view(), name='mi_permiso'),
+    # ...y lo mismo con el enlace personal, sin contraseña.
+    path('permisos/enlace/<uuid:token>/', permisos.MisPermisosView.as_view(), name='enlace_mis_permisos'),
+    path('permisos/enlace/<uuid:token>/nueva/', permisos.NuevoPermisoView.as_view(), name='enlace_mi_permiso_nuevo'),
+    path('permisos/enlace/<uuid:token>/soporte/<int:pk>/', permisos.MiSoporteView.as_view(), name='enlace_mi_soporte'),
+    path('permisos/enlace/<uuid:token>/<int:pk>/', permisos.MiPermisoView.as_view(), name='enlace_mi_permiso'),
     path('documento-personal/<int:pk>/eliminar/', views.EliminarDocumentoPersonalView.as_view(), name='eliminar_documento_personal'),
     path('documento-personal/<int:pk>/vigencia/', views.ActualizarVigenciaDocumentoView.as_view(), name='vigencia_documento_personal'),
 

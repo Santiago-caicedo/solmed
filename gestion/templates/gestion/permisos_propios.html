@@ -1,0 +1,148 @@
+{% extends plantilla_base %}
+
+{% block content %}
+{% comment %}
+Lo que ve el TRABAJADOR (dic-2026): sus solicitudes, el formulario y cada caso.
+Sirve con sesión (dentro de base.html) y con el enlace personal (base propia).
+`vista` = lista | nueva | caso.
+{% endcomment %}
+{% include 'gestion/partials/_permisos_css.html' %}
+
+{% if vista == 'lista' %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <div>
+        <h1 class="mb-1"><i class="bi bi-person-check-fill me-2"></i>Mis permisos</h1>
+        <div class="text-muted">Pide un permiso, reporta una urgencia o un accidente, y sube tus soportes.</div>
+    </div>
+    <a href="{{ url_nueva }}" class="btn btn-primary"><i class="bi bi-plus-circle me-1"></i> Pedir permiso o reportar</a>
+</div>
+
+{% if solicitudes %}
+<div class="{% if not token %}card shadow{% endif %}">
+    {% for s in solicitudes %}
+    <a class="pm-fila" href="{{ s.url }}">
+        <span class="marca m-{{ s.modalidad }}"><i class="bi {% if s.modalidad == 'ACCIDENTE' %}bi-bandaid{% elif s.modalidad == 'URGENCIA' %}bi-lightning-charge{% else %}bi-calendar-check{% endif %}"></i></span>
+        <span>
+            <span class="quien d-block">{{ s.get_tipo_display }}</span>
+            <span class="que">{{ s.cuando }} · {{ s.duracion }}</span>
+        </span>
+        <span class="lado">
+            {% include 'gestion/partials/_permiso_estado.html' %}
+            {% if s.estado == 'ACLARACION' %}<span class="pm-pista falta">Responde la aclaración</span>
+            {% elif s.abierta and s.estado != 'PENDIENTE' and not s.soportes_despues %}<span class="pm-pista falta">Falta tu soporte</span>{% endif %}
+        </span>
+    </a>
+    {% endfor %}
+</div>
+{% else %}
+<div class="text-center py-5 {% if not token %}card shadow{% endif %}">
+    <i class="bi bi-inbox fs-1 text-muted"></i>
+    <p class="fw-semibold mb-1 mt-2">Todavía no has pedido permisos</p>
+    <p class="text-muted mb-3">Cuando pidas uno o reportes una novedad, aquí ves en qué va.</p>
+    <a href="{{ url_nueva }}" class="btn btn-primary">Pedir permiso o reportar</a>
+</div>
+{% endif %}
+
+{% elif vista == 'nueva' %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <h1 class="mb-0"><i class="bi bi-pencil-square me-2"></i>Nueva solicitud o reporte</h1>
+    <a href="{{ url_lista }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i> Mis permisos</a>
+</div>
+<form method="post" enctype="multipart/form-data" style="max-width:820px">
+    {% csrf_token %}
+    {% if not token %}<div class="card shadow"><div class="card-body p-4">{% endif %}
+    {% include 'gestion/partials/_permiso_form.html' %}
+    <button type="submit" class="btn btn-primary"><i class="bi bi-send me-1"></i>Enviar solicitud o reporte</button>
+    <a href="{{ url_lista }}" class="btn btn-link">Cancelar</a>
+    {% if not token %}</div></div>{% endif %}
+</form>
+
+{% else %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <h1 class="mb-1">{{ s.get_tipo_display }}</h1>
+        {% include 'gestion/partials/_permiso_estado.html' %}
+    </div>
+    <a href="{{ url_lista }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i> Mis permisos</a>
+</div>
+
+{% if not token %}<div class="card shadow" style="max-width:820px"><div class="card-body p-4">{% endif %}
+{# Qué sigue, en una frase #}
+{% if s.estado == 'PENDIENTE' %}
+<div class="pm-aviso mb-4">Tu solicitud está en revisión. Te avisamos al correo cuando la aprueben o la nieguen.</div>
+{% elif s.estado == 'ACLARACION' %}
+<div class="pm-aviso mb-4"><strong>Te pidieron una aclaración.</strong> Mira el último paso del historial y responde abajo.</div>
+{% elif s.estado == 'NEGADO' %}
+<div class="pm-aviso rojo mb-4"><strong>El permiso no fue aprobado.</strong>{% if s.nota_decision %} Motivo: {{ s.nota_decision }}{% endif %}</div>
+{% elif s.estado == 'CERRADO' %}
+<div class="pm-aviso {% if s.sin_soporte_valido %}rojo{% else %}verde{% endif %} mb-4">
+    {% if s.sin_soporte_valido %}El caso se cerró sin soporte válido y pasó a nómina para validar el descuento.{% else %}Tu soporte fue validado y el caso quedó cerrado.{% endif %}
+</div>
+{% elif not s.soportes_despues %}
+<div class="pm-aviso azul mb-4">
+    {% if s.estado == 'APROBADO' %}<strong>Permiso aprobado.</strong> Después de usarlo, sube aquí el soporte para cerrar el caso.
+    {% else %}<strong>Reporte recibido.</strong> No necesita aprobación previa. Cuando puedas, sube aquí el soporte.{% endif %}
+</div>
+{% else %}
+<div class="pm-aviso azul mb-4">Tu soporte quedó cargado. Falta que la oficina lo valide.</div>
+{% endif %}
+
+{% if s.indicaciones_enviadas_en %}
+<div class="pm-aviso azul mb-4">
+    <strong>Indicaciones de la SISO</strong>{% if s.furat_radicado %} · Radicado FURAT {{ s.furat_radicado }}{% endif %}
+    <div class="mt-1">{{ s.indicaciones_siso|linebreaksbr }}</div>
+</div>
+{% endif %}
+
+<dl class="pm-datos mb-4">
+    <dt>Fecha</dt><dd>{{ s.cuando }}</dd>
+    <dt>Duración</dt><dd>{{ s.duracion }}</dd>
+    {% if s.clasificacion %}<dt>Clasificación</dt><dd>{{ s.get_clasificacion_display }}</dd>{% endif %}
+    {% if s.observaciones %}<dt>Lo que contaste</dt><dd class="fw-normal">{{ s.observaciones|linebreaksbr }}</dd>{% endif %}
+</dl>
+
+{% if s.estado == 'ACLARACION' %}
+<form method="post" enctype="multipart/form-data" class="mb-4">
+    {% csrf_token %}
+    <input type="hidden" name="accion" value="responder">
+    <label for="pm-respuesta" class="form-label fw-semibold">Tu respuesta</label>
+    <textarea name="respuesta" id="pm-respuesta" class="form-control mb-2" rows="3"></textarea>
+    <label for="pm-resp-archivo" class="form-label">Adjunta un soporte si te lo pidieron</label>
+    <input type="file" name="archivo" id="pm-resp-archivo" class="form-control mb-3" accept=".pdf,.jpg,.jpeg,.png,.webp,image/*">
+    <button type="submit" class="btn btn-primary"><i class="bi bi-reply me-1"></i>Enviar respuesta</button>
+</form>
+{% endif %}
+
+<h2 class="h6 fw-bold">Soportes</h2>
+<div class="mb-2">
+    {% for sop in s.soportes.all %}
+    <a class="pm-soporte" href="{{ sop.url }}" target="_blank" rel="noopener">
+        <i class="bi {% if sop.es_imagen %}bi-image{% else %}bi-file-earmark-pdf{% endif %} fs-5"></i>
+        <span><span class="n d-block">{{ sop.nombre }}</span><span class="d">{{ sop.get_momento_display }} · {{ sop.subido_en|date:"d/m/Y H:i" }}</span></span>
+    </a>
+    {% empty %}
+    <p class="text-muted mb-2">Todavía no has subido soportes.</p>
+    {% endfor %}
+</div>
+{% if s.abierta and s.estado != 'ACLARACION' %}
+<form method="post" enctype="multipart/form-data" class="pm-zona mb-4">
+    {% csrf_token %}
+    <input type="hidden" name="accion" value="soporte">
+    <div class="tit"><label for="pm-archivo" class="mb-0">Subir un soporte o una foto de evidencia</label></div>
+    <div class="sub">PDF, JPG o PNG. Máximo 5 MB.</div>
+    <div class="d-flex gap-2 flex-wrap">
+        <input type="file" name="archivo" id="pm-archivo" class="form-control" style="max-width:420px" required accept=".pdf,.jpg,.jpeg,.png,.webp,image/*">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-upload me-1"></i>Subir soporte</button>
+    </div>
+</form>
+{% endif %}
+
+<h2 class="h6 fw-bold mt-4">Historial</h2>
+<ul class="pm-historial">
+    {% for e in eventos %}
+    <li><div class="cuando">{{ e.fecha|date:"d/m/Y H:i" }}</div>{{ e.texto }}</li>
+    {% endfor %}
+</ul>
+{% if not token %}</div></div>{% endif %}
+{% endif %}
+{% endblock %}

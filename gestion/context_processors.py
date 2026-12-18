@@ -42,7 +42,19 @@ def roles(request):
     def otro_rol_en(grupos):
         return bool((nombres - {'Asesores'}) & set(grupos))
 
+    # Permisos del personal (dic-2026): aprueban gestión y Talento Humano; la
+    # SISO entra a la bandeja solo por los accidentes.
+    gestiona_permisos = es_administrador or 'Talento Humano' in nombres
+    ve_permisos = gestiona_permisos or 'SISO' in nombres
+    permisos_por_atender = 0
+    if ve_permisos:
+        from .permisos import por_atender
+        permisos_por_atender = por_atender(user)
+
     return {
+        'gestiona_permisos': gestiona_permisos,
+        've_permisos': ve_permisos,
+        'permisos_por_atender': permisos_por_atender,
         'es_administrador': es_administrador,
         'es_asesor': es_administrador or 'Asesores' in nombres,
         'es_talento_humano': es_talento_humano,

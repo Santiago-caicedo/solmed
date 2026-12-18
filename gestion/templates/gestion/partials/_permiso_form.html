@@ -1,0 +1,194 @@
+{% comment %}
+Los campos de una solicitud o reporte (dic-2026). Lo usan «Mis permisos», el
+enlace personal y «Registrar a nombre de alguien» (ahí llega form.persona).
+Sin JavaScript se ven todos los tipos y las dos zonas de soporte; el servidor
+valida igual.
+{% endcomment %}
+{% if form.errors %}
+<div class="alert alert-danger" role="alert">
+    <strong>Revisa lo siguiente:</strong>
+    <ul class="mb-0">
+        {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
+        {% for field in form %}{% for error in field.errors %}<li>{{ error }}</li>{% endfor %}{% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+{% if form.persona %}
+<div class="mb-4">
+    <label for="pm-persona" class="form-label">¿De quién es el permiso o el reporte?</label>
+    <select name="persona" id="pm-persona" class="form-select" required>
+        <option value="">Elige a la persona</option>
+        {% for valor, nombre in form.persona.field.choices %}{% if valor %}
+        <option value="{{ valor }}" {% if form.persona.value|stringformat:"s" == valor|stringformat:"s" %}selected{% endif %}>{{ nombre }}</option>
+        {% endif %}{% endfor %}
+    </select>
+</div>
+{% endif %}
+
+<fieldset class="mb-4">
+    <legend class="form-label fs-6">¿Qué necesitas reportar?</legend>
+    <div class="pm-caminos">
+        {% for clave, nombre, ayuda, icono in modalidades %}
+        <label class="pm-camino c-{{ clave }}">
+            <input type="radio" name="modalidad" value="{{ clave }}" required
+                   {% if form.modalidad.value == clave or not form.modalidad.value and forloop.first %}checked{% endif %}>
+            <i class="bi {{ icono }}"></i>
+            <div><strong>{{ nombre }}</strong><span>{{ ayuda }}</span></div>
+        </label>
+        {% endfor %}
+    </div>
+</fieldset>
+
+<div class="pm-aviso rojo mb-4" id="pm-aviso-accidente" hidden>
+    <strong>Si necesitas atención médica, ve primero.</strong> Reporta apenas puedas: la SISO te responde con las indicaciones y el radicado para la ARL.
+</div>
+
+<div class="mb-3">
+    <label for="pm-tipo" class="form-label">Tipo de novedad o permiso</label>
+    <select name="tipo" id="pm-tipo" class="form-select" required data-actual="{{ form.tipo.value|default:'' }}">
+        {% for valor, nombre in form.tipo.field.choices %}
+        <option value="{{ valor }}" {% if form.tipo.value == valor %}selected{% endif %}>{{ nombre }}</option>
+        {% endfor %}
+    </select>
+</div>
+
+<div class="row g-3 mb-1" id="pm-fechas" data-hoy="{{ hoy|date:'Y-m-d' }}" data-programado="{{ primer_dia_programado|date:'Y-m-d' }}"
+     {% if form.is_bound %}data-tocada="1"{% endif %}>
+    <div class="col-6">
+        <label for="pm-fi" class="form-label">Fecha de inicio</label>
+        <input type="date" name="fecha_inicio" id="pm-fi" class="form-control" required
+               value="{{ form.fecha_inicio.value|date:'Y-m-d'|default:form.fecha_inicio.value|default_if_none:'' }}">
+    </div>
+    <div class="col-6">
+        <label for="pm-ff" class="form-label">Fecha de fin</label>
+        <input type="date" name="fecha_fin" id="pm-ff" class="form-control" required
+               value="{{ form.fecha_fin.value|date:'Y-m-d'|default:form.fecha_fin.value|default_if_none:'' }}">
+    </div>
+    <div class="col-6">
+        <label for="pm-hi" class="form-label">Hora de inicio</label>
+        <input type="time" name="hora_inicio" id="pm-hi" class="form-control"
+               value="{{ form.hora_inicio.value|time:'H:i'|default:form.hora_inicio.value|default_if_none:'' }}">
+    </div>
+    <div class="col-6">
+        <label for="pm-hf" class="form-label">Hora de fin</label>
+        <input type="time" name="hora_fin" id="pm-hf" class="form-control"
+               value="{{ form.hora_fin.value|time:'H:i'|default:form.hora_fin.value|default_if_none:'' }}">
+    </div>
+</div>
+<p class="pm-ayuda mb-4">
+    Deja las horas vacías si es el día completo.
+    <span id="pm-total-caja" hidden>Total: <span class="pm-total" id="pm-total"></span>.</span>
+    Si después el permiso o la incapacidad se alarga, la oficina ajusta las fechas.
+</p>
+<p class="pm-ayuda mb-4" id="pm-antelacion" {% if form.persona %}data-oficina="1"{% endif %} hidden>
+    <i class="bi bi-calendar-check me-1"></i>Un permiso programado se pide con al menos {{ dias_antelacion }} día{{ dias_antelacion|pluralize }} de antelación.
+</p>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-6" id="pm-zona-antes">
+        <div class="pm-zona h-100">
+            <div class="tit"><label for="pm-sa" class="mb-0">Soporte de antes</label></div>
+            <div class="sub">La citación, la orden médica, la carta del colegio. Si aún no lo tienes, lo subes después.</div>
+            <input type="file" name="soporte_antes" id="pm-sa" class="form-control" accept=".pdf,.jpg,.jpeg,.png,.webp,image/*">
+            <div class="pm-ayuda mt-1">PDF, JPG o PNG. Máximo 5 MB.</div>
+        </div>
+    </div>
+    <div class="col-md-6" id="pm-zona-despues">
+        <div class="pm-zona h-100">
+            <div class="tit"><label for="pm-sd" class="mb-0">Soporte de después o foto de evidencia</label></div>
+            <div class="sub">La constancia de la EPS, la incapacidad, una foto. Si aún no lo tienes, lo subes cuando puedas.</div>
+            <input type="file" name="soporte_despues" id="pm-sd" class="form-control" accept=".pdf,.jpg,.jpeg,.png,.webp,image/*">
+            <div class="pm-ayuda mt-1">PDF, JPG o PNG. Máximo 5 MB.</div>
+        </div>
+    </div>
+</div>
+
+<div class="mb-4">
+    <label for="pm-obs" class="form-label" id="pm-obs-label">Observaciones</label>
+    <textarea name="observaciones" id="pm-obs" class="form-control" rows="3" maxlength="2000"
+              data-normal="Cuenta lo que la oficina deba saber."
+              data-accidente="Qué pasó, dónde, a qué hora y quién lo vio (nombre y teléfono del testigo)."
+              placeholder="Cuenta lo que la oficina deba saber.">{{ form.observaciones.value|default_if_none:'' }}</textarea>
+</div>
+
+<div class="form-check mb-2">
+    <input type="checkbox" class="form-check-input" name="tenia_servicio" id="pm-servicio" {% if form.tenia_servicio.value %}checked{% endif %}>
+    <label class="form-check-label" for="pm-servicio">
+        {% if form.persona %}Tiene{% else %}Tengo{% endif %} un servicio programado en esas fechas (se le avisa a comercial para reasignar)
+    </label>
+</div>
+{% if not form.persona %}
+<div class="form-check mb-4">
+    <input type="checkbox" class="form-check-input" name="acepta" id="pm-acepta" required {% if form.acepta.value %}checked{% endif %}>
+    <label class="form-check-label" for="pm-acepta">
+        Acepto las políticas de antelación y soportes: todo permiso o urgencia debe tener soporte; sin soporte válido pasa a nómina para validación y descuento.
+    </label>
+</div>
+{% endif %}
+
+{{ tipos_por_modalidad|json_script:"pm-tipos" }}
+<script>
+(function () {
+    var tipos = JSON.parse(document.getElementById('pm-tipos').textContent);
+    var radios = document.querySelectorAll('input[name="modalidad"]');
+    var select = document.getElementById('pm-tipo');
+    var actual = select.getAttribute('data-actual');
+    var fi = document.getElementById('pm-fi'), ff = document.getElementById('pm-ff');
+    var hi = document.getElementById('pm-hi'), hf = document.getElementById('pm-hf');
+    var obs = document.getElementById('pm-obs');
+    var antelacion = document.getElementById('pm-antelacion');
+    var fechas = document.getElementById('pm-fechas');
+
+    function modalidad() {
+        for (var i = 0; i < radios.length; i++) { if (radios[i].checked) { return radios[i].value; } }
+        return 'PROGRAMADO';
+    }
+    function pintar() {
+        var m = modalidad();
+        select.innerHTML = '';
+        tipos[m].forEach(function (par) {
+            var op = document.createElement('option');
+            op.value = par[0]; op.textContent = par[1];
+            if (par[0] === actual) { op.selected = true; }
+            select.appendChild(op);
+        });
+        document.getElementById('pm-zona-antes').hidden = m !== 'PROGRAMADO';
+        document.getElementById('pm-zona-despues').hidden = m === 'PROGRAMADO';
+        document.getElementById('pm-aviso-accidente').hidden = m !== 'ACCIDENTE';
+        antelacion.hidden = m !== 'PROGRAMADO' || antelacion.hasAttribute('data-oficina');
+        // Mientras la persona no haya tocado las fechas, se le propone la primera que sirve.
+        if (!fechas.hasAttribute('data-tocada') && !antelacion.hasAttribute('data-oficina')) {
+            fi.value = ff.value = fechas.getAttribute(m === 'PROGRAMADO' ? 'data-programado' : 'data-hoy');
+            total();
+        }
+        obs.placeholder = obs.getAttribute(m === 'ACCIDENTE' ? 'data-accidente' : 'data-normal');
+        obs.required = m === 'ACCIDENTE';
+        document.getElementById('pm-obs-label').textContent = m === 'ACCIDENTE' ? 'Relato del accidente y testigos' : 'Observaciones';
+    }
+    function total() {
+        var caja = document.getElementById('pm-total-caja'), texto = '';
+        if (fi.value && ff.value) {
+            var dias = Math.round((new Date(ff.value) - new Date(fi.value)) / 86400000) + 1;
+            if (dias === 1 && hi.value && hf.value) {
+                var a = hi.value.split(':'), b = hf.value.split(':');
+                var min = (b[0] * 60 + +b[1]) - (a[0] * 60 + +a[1]);
+                if (min > 0) {
+                    var h = Math.floor(min / 60), r = min % 60;
+                    texto = r ? (h ? h + ' h ' + r + ' min' : r + ' min') : h + (h === 1 ? ' hora' : ' horas');
+                }
+            } else if (dias >= 1) {
+                texto = dias + (dias === 1 ? ' día' : ' días');
+            }
+        }
+        document.getElementById('pm-total').textContent = texto;
+        caja.hidden = !texto;
+    }
+    select.addEventListener('change', function () { actual = select.value; });
+    for (var i = 0; i < radios.length; i++) { radios[i].addEventListener('change', pintar); }
+    fi.addEventListener('change', function () { if (!ff.value || ff.value < fi.value) { ff.value = fi.value; } total(); });
+    [ff, hi, hf].forEach(function (el) { el.addEventListener('change', total); });
+    [fi, ff].forEach(function (el) { el.addEventListener('input', function () { fechas.setAttribute('data-tocada', '1'); }); });
+    pintar(); total();
+})();
+</script>

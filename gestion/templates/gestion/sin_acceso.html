@@ -19,6 +19,7 @@ Si necesitas entrar a alguno para tu trabajo, pídeselo a la oficina.
 {% endblock %}
 
 {% block acciones %}
+<a href="{% url 'gestion:mis_permisos' %}" class="btn btn-primario">Pedir un permiso o reportar una novedad</a>
 <form method="post" action="{% url 'logout' %}" style="display:inline">
     {% csrf_token %}
     <button type="submit" class="btn btn-primario">Cerrar sesión</button>

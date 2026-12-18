@@ -1,0 +1,66 @@
+{% load static %}
+{% comment %}
+Base de las pantallas del ENLACE PERSONAL de permisos (dic-2026): para quien
+no tiene usuario (ayudantes, «Conductor - Ayudante»). Sin menú ni sesión,
+pensada para el celular. Mismos colores y tipografía de la plataforma.
+{% endcomment %}
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+{% include 'gestion/partials/_favicon.html' %}
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Mis permisos · SOLMED</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+    --brand:#9CBE30; --brand-600:#5E8C1B; --brand-ink:#12200a;
+    --steel:#215E8C; --steel-600:#1b4e76; --steel-tint:#e9f1f7;
+    --ok:#2E7D46; --ok-tint:#e7f2eb; --ok-line:#bfe0c9;
+    --warn:#9A6206; --warn-tint:#faf0da; --warn-line:#ecd4a3;
+    --err:#B42318; --err-tint:#fbeceb; --err-line:#eec4c0;
+    --canvas:#EDF0F4; --panel:#ffffff; --panel-2:#F7F9FB;
+    --line:#DCE1E8; --line-2:#E9EDF2;
+    --ink:#111A24; --ink-2:#51606E; --ink-3:#8A97A5;
+    --r-xs:3px; --r-sm:4px; --r-md:6px; --r-lg:10px;
+    --bs-primary:#215E8C; --bs-primary-rgb:33,94,140; --bs-link-color:#215E8C; --bs-link-color-rgb:33,94,140;
+    --bs-body-color:#111A24; --bs-border-color:#DCE1E8;
+}
+body{ font-family:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif; background:var(--canvas); color:var(--ink);
+    margin:0; padding-bottom:2.5rem; font-size:15px; line-height:1.55; -webkit-font-smoothing:antialiased; }
+.en-top{ background:linear-gradient(160deg,#16222F,#0A111A); color:#fff; padding:1.1rem 1rem 1.6rem; }
+.en-top .dentro{ max-width:760px; margin:0 auto; }
+.en-top .marca{ font-size:.8rem; letter-spacing:.14em; color:var(--brand); font-weight:700; }
+.en-top .quien{ font-size:1.25rem; font-weight:700; margin-top:.15rem; }
+.en-wrap{ max-width:760px; margin:-.9rem auto 0; padding:0 .8rem; }
+h1{ font-size:1.35rem; font-weight:700; }
+.card{ border:1px solid var(--line); border-radius:var(--r-lg); }
+.btn{ min-height:44px; display:inline-flex; align-items:center; justify-content:center; }
+.btn-primary{ --bs-btn-bg:#215E8C; --bs-btn-border-color:#215E8C; --bs-btn-hover-bg:#1b4e76; --bs-btn-hover-border-color:#1b4e76; }
+.form-control,.form-select{ min-height:44px; }
+.en-pie{ text-align:center; color:var(--ink-2); font-size:.8rem; margin-top:1.4rem; padding:0 1rem; }
+</style>
+</head>
+<body>
+<header class="en-top">
+    <div class="dentro">
+        <div class="marca">SOLMED SAS</div>
+        <div class="quien">{{ persona.get_full_name|default:persona.username }}</div>
+    </div>
+</header>
+<main class="en-wrap">
+    {% if messages %}
+    {% for message in messages %}
+    <div class="alert {% if 'success' in message.tags %}alert-success{% elif 'error' in message.tags %}alert-danger{% elif 'warning' in message.tags %}alert-warning{% else %}alert-info{% endif %} shadow-sm" role="status">{{ message }}</div>
+    {% endfor %}
+    {% endif %}
+    <div class="card shadow-sm"><div class="card-body p-3 p-sm-4">
+        {% block content %}{% endblock %}
+    </div></div>
+    <p class="en-pie">Este enlace es personal: quien lo tenga puede pedir permisos a tu nombre. No lo compartas.</p>
+</main>
+</body>
+</html>

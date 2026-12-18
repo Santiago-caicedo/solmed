@@ -1,0 +1,87 @@
+{# Estilos del módulo de permisos (dic-2026). Se incluyen en las pantallas con menú y en las del enlace personal. #}
+<style>
+.pm-estado{ display:inline-flex; align-items:center; gap:.35rem; font-size:.78rem; font-weight:600;
+    padding:.2rem .6rem; border-radius:999px; border:1px solid var(--line); background:var(--panel-2); color:var(--ink-2); white-space:nowrap; }
+.pm-estado.e-PENDIENTE,.pm-estado.e-ACLARACION{ background:var(--warn-tint); border-color:var(--warn-line); color:var(--warn); }
+.pm-estado.e-REPORTADO{ background:var(--steel-tint); border-color:#c2d8e8; color:var(--steel); }
+.pm-estado.e-APROBADO{ background:var(--ok-tint); border-color:var(--ok-line); color:var(--ok); }
+.pm-estado.e-NEGADO{ background:var(--err-tint); border-color:var(--err-line); color:var(--err); }
+
+/* Los tres caminos: se elige uno, como en una hoja de reporte. */
+.pm-caminos{ display:grid; grid-template-columns:repeat(3,1fr); gap:.6rem; }
+@media (max-width:640px){ .pm-caminos{ grid-template-columns:1fr; } }
+.pm-camino{ position:relative; display:flex; gap:.7rem; align-items:flex-start; cursor:pointer;
+    border:1px solid var(--line); border-radius:var(--r-lg); background:var(--panel); padding:.8rem .9rem; margin:0;
+    min-height:44px; transition:border-color .12s ease, background .12s ease; }
+.pm-camino input{ position:absolute; opacity:0; }
+.pm-camino i{ font-size:1.25rem; color:var(--ink-3); line-height:1.2; }
+.pm-camino strong{ display:block; font-size:.92rem; line-height:1.25; }
+.pm-camino span{ display:block; font-size:.78rem; color:var(--ink-2); margin-top:.1rem; }
+.pm-camino:hover{ border-color:var(--ink-3); }
+.pm-camino:has(input:focus-visible){ outline:2px solid var(--steel); outline-offset:2px; }
+.pm-camino:has(input:checked){ border-color:var(--steel); background:var(--steel-tint); box-shadow:inset 0 0 0 1px var(--steel); }
+.pm-camino:has(input:checked) i{ color:var(--steel); }
+.pm-camino.c-ACCIDENTE:has(input:checked){ border-color:var(--err); background:var(--err-tint); box-shadow:inset 0 0 0 1px var(--err); }
+.pm-camino.c-ACCIDENTE:has(input:checked) i{ color:var(--err); }
+.pm-camino.c-URGENCIA:has(input:checked){ border-color:var(--warn); background:var(--warn-tint); box-shadow:inset 0 0 0 1px var(--warn); }
+.pm-camino.c-URGENCIA:has(input:checked) i{ color:var(--warn); }
+
+.pm-total{ font-weight:600; color:var(--ink); }
+.pm-zona{ border:1px dashed var(--ink-3); border-radius:var(--r-lg); padding:.9rem 1rem; background:var(--panel-2); }
+.pm-zona[hidden]{ display:none; }
+.pm-zona .tit{ font-weight:600; margin-bottom:.15rem; }
+.pm-zona .sub{ font-size:.8rem; color:var(--ink-2); margin-bottom:.55rem; }
+.pm-ayuda{ font-size:.82rem; color:var(--ink-2); }
+.pm-aviso{ border-left:3px solid var(--warn); background:var(--warn-tint); border-radius:var(--r-sm); padding:.7rem .9rem; font-size:.9rem; }
+.pm-aviso.rojo{ border-left-color:var(--err); background:var(--err-tint); }
+.pm-aviso.azul{ border-left-color:var(--steel); background:var(--steel-tint); }
+.pm-aviso.verde{ border-left-color:var(--ok); background:var(--ok-tint); }
+
+/* Filas de la bandeja y de «Mis permisos» */
+.pm-fila{ display:flex; gap:1rem; align-items:center; padding:.85rem 1rem; border-bottom:1px solid var(--line-2);
+    color:inherit; text-decoration:none!important; }
+.pm-fila:last-child{ border-bottom:0; }
+a.pm-fila:hover{ background:var(--panel-2); }
+.pm-fila .quien{ font-weight:600; font-size:.98rem; }
+.pm-fila .que{ color:var(--ink-2); font-size:.86rem; }
+.pm-fila .lado{ margin-left:auto; text-align:right; display:flex; flex-direction:column; align-items:flex-end; gap:.3rem; }
+.pm-fila .marca{ width:38px; height:38px; flex-shrink:0; border-radius:var(--r-lg); display:flex; align-items:center; justify-content:center;
+    background:var(--steel-tint); color:var(--steel); font-size:1.1rem; }
+.pm-fila .marca.m-ACCIDENTE{ background:var(--err-tint); color:var(--err); }
+.pm-fila .marca.m-URGENCIA{ background:var(--warn-tint); color:var(--warn); }
+.pm-pista{ font-size:.78rem; color:var(--ink-2); }
+.pm-pista.falta{ color:var(--warn); font-weight:600; }
+@media (max-width:560px){ .pm-fila{ flex-wrap:wrap; } .pm-fila .lado{ margin-left:0; align-items:flex-start; text-align:left; width:100%; flex-direction:row; flex-wrap:wrap; } }
+
+.pm-datos{ display:grid; grid-template-columns:150px 1fr; gap:.45rem 1rem; margin:0; }
+.pm-datos dt{ color:var(--ink-2); font-weight:400; }
+.pm-datos dd{ margin:0; font-weight:600; min-width:0; overflow-wrap:anywhere; }
+@media (max-width:560px){ .pm-datos{ grid-template-columns:1fr; gap:0; } .pm-datos dd{ margin-bottom:.5rem; } }
+
+.pm-soporte{ display:inline-flex; align-items:center; gap:.5rem; border:1px solid var(--line); border-radius:var(--r-md);
+    padding:.4rem .65rem; background:var(--panel); margin:0 .4rem .4rem 0; max-width:100%; }
+.pm-soporte img{ width:34px; height:34px; object-fit:cover; border-radius:var(--r-sm); }
+.pm-soporte .n{ font-weight:600; font-size:.85rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:220px; }
+.pm-soporte .d{ font-size:.74rem; color:var(--ink-2); }
+
+.pm-historial{ list-style:none; margin:0; padding:0; }
+.pm-historial li{ position:relative; padding:0 0 .8rem 1.2rem; border-left:1px solid var(--line); margin-left:.3rem; }
+.pm-historial li:last-child{ border-left-color:transparent; padding-bottom:0; }
+.pm-historial li::before{ content:''; position:absolute; left:-4px; top:.4rem; width:7px; height:7px; border-radius:50%; background:var(--ink-3); }
+.pm-historial .cuando{ font-size:.76rem; color:var(--ink-2); }
+
+.pm-accion{ border:1px solid var(--line); border-radius:var(--r-md); margin-top:.6rem; background:var(--panel); }
+.pm-accion > summary{ cursor:pointer; padding:.6rem .8rem; font-weight:600; list-style:none; display:flex; align-items:center; gap:.5rem; min-height:44px; }
+.pm-accion > summary::-webkit-details-marker{ display:none; }
+.pm-accion > summary::after{ content:'\F282'; font-family:'bootstrap-icons'; margin-left:auto; font-size:.8rem; color:var(--ink-3); transition:transform .15s ease; }
+.pm-accion[open] > summary::after{ transform:rotate(180deg); }
+.pm-accion .cuerpo{ padding:0 .8rem .8rem; }
+.pm-opciones{ display:flex; gap:.5rem; flex-wrap:wrap; }
+.pm-opciones label{ border:1px solid var(--line); border-radius:var(--r-md); padding:.45rem .8rem; cursor:pointer; margin:0; display:flex; gap:.45rem; align-items:center; min-height:40px; }
+.pm-opciones label:has(input:checked){ border-color:var(--steel); background:var(--steel-tint); font-weight:600; }
+.pm-pestanas{ display:flex; gap:.3rem; flex-wrap:wrap; }
+.pm-pestanas a{ padding:.4rem .8rem; border-radius:999px; border:1px solid var(--line); background:var(--panel); color:var(--ink-2); text-decoration:none!important; font-weight:500; }
+.pm-pestanas a.activa{ background:var(--ink); border-color:var(--ink); color:#fff; }
+.pm-pestanas a .n{ font-variant-numeric:tabular-nums; opacity:.75; margin-left:.25rem; }
+@media (prefers-reduced-motion:reduce){ .pm-camino,.pm-accion > summary::after{ transition:none; } }
+</style>
